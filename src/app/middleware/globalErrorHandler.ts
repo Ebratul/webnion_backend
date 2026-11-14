@@ -20,6 +20,8 @@ export const globalErrorHandler: ErrorRequestHandler = (err, _req, res, _next) =
   } else if (err instanceof AppError) {
     status = err.statusCode;
     body.message = err.message;
+    if (err.code) body.code = err.code;
+    if (err.details) body.details = err.details;
   } else if (err instanceof Prisma.PrismaClientKnownRequestError && prismaStatus[err.code]) {
     [status, body.message] = prismaStatus[err.code]!;
   } else if (typeof err?.status === 'number' && err.status >= 400 && err.status < 500) {

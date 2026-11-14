@@ -30,6 +30,7 @@ const loginAs = async (credentials = ADMIN) => {
 
 beforeAll(async () => {
   await prisma.inquiry.deleteMany();
+  await prisma.siteSetting.deleteMany({ where: { key: { in: ['spamFilter', 'spamLog'] } } });
   await prisma.faq.deleteMany();
   await prisma.user.deleteMany();
   await prisma.user.createMany({
@@ -92,6 +93,69 @@ describe('inquiries', () => {
     await request(app).get(`${API}/inquiries`).expect(401);
     const res = await request(app).get(`${API}/inquiries`).set('Authorization', `Bearer ${await loginAs()}`).expect(200);
     expect(res.body.data.length).toBeGreaterThan(0);
+  });
+});
+
+describe('inquiry spam filter', () => {
+  const send = (body: object) => request(app).post(`${API}/inquiries`).send({ ...validInquiry, ...body });
+  const stored = (email: string) => prisma.inquiry.count({ where: { email } });
+
+  it('lets one address send once every five minutes', async () => {
+    await send({ email: 'repeat@example.com', message: 'Our school needs a website with an admissions form.' }).expect(201);
+    const again = await send({ email: 'repeat@example.com', message: 'A second, different message about the shop.' }).expect(429);
+    expect(again.body).toMatchObject({ code: 'INQUIRY_COOLDOWN', details: { minutes: 5 } });
+    expect(again.body.message).toMatch(/5 minutes/);
+    expect(await stored('repeat@example.com')).toBe(1);
+  });
+
+  it('refuses throwaway inboxes and too many links with a message', async () => {
+    const throwaway = await send({ email: 'someone@mailinator.com' }).expect(400);
+    expect(throwaway.body).toMatchObject({ code: 'DISPOSABLE_EMAIL' });
+    await send({ email: 'links@example.com', message: 'See https://a.test https://b.test https://c.test and www.d.test now' }).expect(400);
+    expect(await stored('links@example.com')).toBe(0);
+  });
+
+  it('quietly drops links in the name and copies of another sender\'s message', async () => {
+    await send({ email: 'named@example.com', name: 'Buy http://spam.test' }).expect(201);
+    expect(await stored('named@example.com')).toBe(0);
+    const message = 'We offer cheap backlinks and guest posts for your website today.';
+    await send({ email: 'first@example.com', message }).expect(201);
+    await send({ email: 'second@example.com', message }).expect(201);
+    expect(await stored('first@example.com')).toBe(1);
+    expect(await stored('second@example.com')).toBe(0);
+  });
+
+  it('keeps the rules private and applies blocked addresses, domains and words', async () => {
+    await request(app).get(`${API}/inquiries/spam-filter`).expect(401);
+    const token = await loginAs();
+    const filter = { blockedEmails: ['@Spammer.test', 'bad@example.com'], blockedWords: ['Casino'], maxLinks: 3, cooldownMinutes: 5, blockDisposable: true, blockDuplicates: true };
+    const saved = await request(app).put(`${API}/inquiries/spam-filter`).set('Authorization', `Bearer ${token}`).send(filter).expect(200);
+    expect(saved.body.data.filter).toMatchObject({ blockedEmails: ['spammer.test', 'bad@example.com'], blockedWords: ['casino'] });
+    expect(saved.body.data.blocked.length).toBeGreaterThan(0);
+
+    await send({ email: 'x@mail.spammer.test' }).expect(201);
+    await send({ email: 'bad@example.com' }).expect(201);
+    await send({ email: 'gambler@example.com', message: 'Try our CASINO bonus for your clients today.' }).expect(201);
+    // "casinos" is a different word, so a real message mentioning one is kept
+    await send({ email: 'hotel@example.com', message: 'We build hotels and casinos and need a website.' }).expect(201);
+    expect(await prisma.inquiry.count({ where: { email: { in: ['x@mail.spammer.test', 'bad@example.com', 'gambler@example.com'] } } })).toBe(0);
+    expect(await stored('hotel@example.com')).toBe(1);
+
+    await request(app).put(`${API}/inquiries/spam-filter`).set('Authorization', `Bearer ${token}`).send({ ...filter, blockedEmails: ['not an address'] }).expect(400);
+  });
+
+  it('blocks a sender from the inbox and removes their messages', async () => {
+    const token = await loginAs();
+    const inquiry = await prisma.inquiry.findFirstOrThrow({ where: { email: 'hotel@example.com' } });
+    const res = await request(app).post(`${API}/inquiries/${inquiry.id}/block`).set('Authorization', `Bearer ${token}`).expect(200);
+    expect(res.body.data).toEqual({ email: 'hotel@example.com', removed: 1 });
+    const { body } = await request(app).get(`${API}/inquiries/spam-filter`).set('Authorization', `Bearer ${token}`).expect(200);
+    expect(body.data.filter.blockedEmails).toContain('hotel@example.com');
+
+    const other = await prisma.inquiry.findFirstOrThrow({ where: { email: 'first@example.com' } });
+    await request(app).delete(`${API}/inquiries/${other.id}`).expect(401);
+    await request(app).delete(`${API}/inquiries/${other.id}`).set('Authorization', `Bearer ${token}`).expect(200);
+    expect(await stored('first@example.com')).toBe(0);
   });
 });
 

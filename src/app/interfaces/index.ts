@@ -28,6 +28,9 @@ export interface ApiResponse<T> {
   message: string;
   data?: T;
   errors?: { path: string; message: string }[];
+  // A stable name for an expected failure, so a client can show its own translated message
+  code?: string;
+  details?: Record<string, string | number>;
 }
 
 declare global {

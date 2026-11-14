@@ -18,7 +18,9 @@ export const inquiryNotificationTemplate = (inquiry: Inquiry) => {
     ['Budget', inquiry.budget],
     ['Country', inquiry.country],
     ['Existing website', inquiry.existingWebsite],
-    ['Language', inquiry.locale],
+    ['Language', inquiry.locale === 'bn' ? 'Bangla' : 'English'],
+    ['Sent from', inquiry.source === 'chat' ? 'Chat assistant' : 'Contact form'],
+    ['Received', `${(inquiry.createdAt ?? new Date()).toLocaleString('en-GB', { timeZone: 'Asia/Dhaka', dateStyle: 'medium', timeStyle: 'short' })} (Dhaka)`],
   ];
 
   const tableRows = rows
@@ -33,6 +35,7 @@ export const inquiryNotificationTemplate = (inquiry: Inquiry) => {
     <div style="font-family:Arial,sans-serif;color:#111827;max-width:560px">
       <h2 style="color:#7c3aed;margin:0 0 16px">New Project Inquiry</h2>
       <table style="border-collapse:collapse;font-size:14px">${tableRows}</table>
-      <p style="font-size:14px;line-height:1.6;white-space:pre-wrap;margin-top:16px">${escapeHtml(inquiry.message)}</p>
+      ${inquiry.message ? `<h3 style="font-size:14px;margin:20px 0 6px">Project details</h3><p style="font-size:14px;line-height:1.6;white-space:pre-wrap;margin:0">${escapeHtml(inquiry.message)}</p>` : ''}
+      <p style="font-size:12px;color:#6b7280;margin-top:24px">Reply to this email to answer ${escapeHtml(inquiry.name || inquiry.email)} directly. The inquiry is also saved under Inquiries in the admin panel.</p>
     </div>`;
 };

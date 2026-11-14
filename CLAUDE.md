@@ -58,6 +58,12 @@ src/app/utils        catchAsync, sendResponse, content factories, validators
 - Blog (`module/blog-post`): drafts are hidden; publishing sets `publishedAt`, and a future date schedules the post.
   Bangla fields are optional and fall back to English. AI Studio saves drafts with `aiGenerated` and the picture plan in
   `aiMeta`; pictures and the Bangla version are separate requests to stay inside Vercel's five minutes.
+- Inquiries (`module/inquiry`): `inquiry.spam.ts` screens every message before it is stored. Spam (blocked address or domain,
+  blocked word, a link in the name, the same text from another sender within a day, the honeypot) gets the normal 201 and is
+  only noted in the `spamLog` row; a throwaway inbox, too many links or a second message from one address inside the
+  cooldown is refused with an `AppError` `code` (`DISPOSABLE_EMAIL`, `TOO_MANY_LINKS`, `INQUIRY_COOLDOWN`) so the site can
+  word it in both languages. The rules live in the `spamFilter` row, which `GET /site-settings` never returns; admins use
+  `/inquiries/spam-filter`, and `POST /inquiries/:id/block` blocks a sender and deletes their messages.
 - Uploaded files go to `UPLOAD_DIR` and are served at `/uploads`. The file type comes from its first bytes, never the name.
 
 ## Media storage

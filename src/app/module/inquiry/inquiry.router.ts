@@ -10,6 +10,11 @@ export const InquiryRouter = Router();
 
 InquiryRouter.post('/', inquiryLimiter, validateRequest({ body: InquiryValidation.create }), InquiryController.create);
 InquiryRouter.get('/', auth(), InquiryController.list);
+// The spam rules and the last blocked messages. Before '/:id' so the path is not read as an id.
+InquiryRouter.get('/spam-filter', auth(), InquiryController.spamFilter);
+InquiryRouter.put('/spam-filter', auth(), validateRequest({ body: InquiryValidation.spamFilter }), InquiryController.saveSpamFilter);
+InquiryRouter.post('/:id/block', auth(), validateRequest({ params: idParamSchema }), InquiryController.blockSender);
+InquiryRouter.delete('/:id', auth(), validateRequest({ params: idParamSchema }), InquiryController.remove);
 InquiryRouter.patch(
   '/:id',
   auth(),
