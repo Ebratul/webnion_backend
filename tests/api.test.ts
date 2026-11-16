@@ -410,6 +410,10 @@ describe('site settings', () => {
     const res = await request(app).get(`${API}/site-settings`).expect(200);
     expect(res.body.data.navigation.header[1].href).toBe('#pricing');
     expect(res.body.data.options.whatsappButton).toBe(false);
+    // The pages the site has already added to the menu are kept, so a removed link stays removed
+    await request(app).patch(`${API}/site-settings`).set('Authorization', token).send({ navigation: { ...navigation, offered: ['reviews'] } }).expect(200);
+    expect((await request(app).get(`${API}/site-settings`).expect(200)).body.data.navigation.offered).toEqual(['reviews']);
+    await request(app).patch(`${API}/site-settings`).set('Authorization', token).send({ navigation: { ...navigation, offered: ['Bad Key!'] } }).expect(400);
     for (const href of ['javascript:alert(1)', '//evil.example', 'data:text/html,x']) {
       await request(app).patch(`${API}/site-settings`).set('Authorization', token).send({ navigation: { ...navigation, header: [{ label: t('x'), href }] } }).expect(400);
     }

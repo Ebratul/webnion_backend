@@ -46,7 +46,7 @@ src/app/utils        catchAsync, sendResponse, content factories, validators
   with the driver's defaults a burst of requests filled the server and the API could not connect for minutes.
 - Site settings (`module/site-setting`) hold one JSON row per key: contact, images, brand, homepage, navigation, options and text.
   Anything never saved is left out and the website uses its built-in value. Links in navigation are checked to be `/page`, `#section`
-  or `https://`. Inquiry emails go to `options.inquiryEmails`, or `INQUIRY_NOTIFY_TO` until set; they need the `SMTP_*` keys.
+  or `https://`. `navigation.offered` lists the new pages the website has already added to a saved menu. Inquiry emails go to `options.inquiryEmails`, or `INQUIRY_NOTIFY_TO` until set; they need the `SMTP_*` keys.
 - AI (`module/ai`): settings live in `ai_settings` (row `main`), with provider, Pinecone and LangSmith keys encrypted by
   `lib/secrets.ts` (AES-256-GCM, `AI_SECRETS_KEY`, slot name bound in). Keys never leave the API except inside signed
   requests to the Python AI service (`lib/agent.ts`, HMAC with `AGENT_SHARED_SECRET`); the browser sees `hasKey` and the

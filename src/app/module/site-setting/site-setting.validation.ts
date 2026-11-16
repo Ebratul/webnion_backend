@@ -57,6 +57,9 @@ const navigation = z.strictObject({
   footerServices: z.array(link).max(20),
   socials: z.array(z.strictObject({ network: z.enum(SOCIAL_NETWORKS), url: httpUrlSchema })).max(15),
   offices: z.array(z.strictObject({ name: localizedTextSchema, address: localizedTextSchema })).max(8),
+  // Pages the website has already added to a saved header menu, such as "reviews". The website adds a new page's link
+  // once; after that the admin may remove it and it stays removed.
+  offered: z.array(z.string().trim().regex(/^[a-z0-9-]{1,40}$/)).max(30).optional(),
 });
 
 // Site behaviour: the floating WhatsApp button, who gets inquiry emails, and the budget choices in the inquiry forms
