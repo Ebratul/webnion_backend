@@ -68,13 +68,20 @@ const outline = async (body: Record<string, unknown>) => {
   }
 };
 
+// A category used before keeps its Bangla name, so posts written with AI group with the others on the Bangla site
+const categoryNames = async (english: string) => {
+  const posts = await prisma.blogPost.findMany({ select: { category: true } });
+  const match = posts.map((post) => post.category as { en?: string; bn?: string } | null).find((value) => value?.en?.toLowerCase() === english.toLowerCase());
+  return { en: match?.en ?? english, bn: match?.bn ?? '' };
+};
+
 // Step 2: writes the article and saves it as a draft. Pictures and the Bangla version follow in their own requests.
 const write = async (req: Request, res: Response) => {
   const value = await AiSettings.load();
   requireWriter(value);
   if ((await AiUsage.countToday('write')) >= value.limits.blogsPerDay) throw new AppError(429, `Today's limit of ${value.limits.blogsPerDay} blog drafts is reached. Raise it in AI Settings or try tomorrow.`);
 
-  const { brief, outline: plan, languages, maxPictures } = req.body as { brief: { topic: string }; outline: { title: string }; languages: string[]; maxPictures?: number };
+  const { brief, outline: plan, languages, maxPictures, category } = req.body as { brief: { topic: string }; outline: { title: string }; languages: string[]; maxPictures?: number; category?: string };
   const pictures = value.features.pictures && slotReady(value, 'image') ? Math.min(maxPictures ?? value.limits.picturesPerBlog, value.limits.picturesPerBlog) : 0;
   const send = openStream(res);
   const abort = new AbortController();
@@ -118,6 +125,7 @@ const write = async (req: Request, res: Response) => {
             excerpt: { en: post.excerpt, bn: '' },
             content: { en: post.blocks.length ? post.blocks : [{ type: 'paragraph', text: post.excerpt || post.title }] } as Prisma.InputJsonValue,
             tags: [...new Set(post.tags.map((tag) => tag.trim().toLowerCase()).filter(Boolean))].join(', ').slice(0, 400),
+            ...(category ? { category: await categoryNames(category) } : {}),
             seoTitle: { en: post.seo_title, bn: '' },
             seoDescription: { en: post.seo_description, bn: '' },
             status: 'DRAFT',

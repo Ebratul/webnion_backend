@@ -370,6 +370,8 @@ model BlogPost {
   cover          String?    @db.VarChar(2048)
   coverAlt       Json?
   tags           String?    @db.VarChar(400)
+  // { en, bn }: one main topic, used to group posts on the Insights page
+  category       Json?
   seoTitle       Json?
   seoDescription Json?
   status         BlogStatus @default(DRAFT)
@@ -382,4 +384,23 @@ model BlogPost {
 
   @@index([status, publishedAt])
   @@map("blog_posts")
+}
+
+// Pages the admin writes, such as Privacy Policy or Terms and Conditions, shown at /<locale>/<slug>
+model Page {
+  id        String   @id @default(uuid())
+  slug      String   @unique
+  title     Json
+  // A sentence under the title, also the description search engines show
+  summary   Json?
+  content   Json
+  // Linked in the footer's bottom line, like Privacy Policy and Terms
+  inFooter  Boolean  @default(true)
+  sortOrder Int      @default(0)
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([isActive, sortOrder])
+  @@map("pages")
 }

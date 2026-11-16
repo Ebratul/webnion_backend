@@ -21,6 +21,8 @@ const createPost = z.strictObject({
     .transform((value) => [...new Map(value.split(',').map((tag) => tag.trim()).filter(Boolean).map((tag) => [tag.toLowerCase(), tag])).values()].join(', '))
     .nullable()
     .optional(),
+  // One main topic for the Insights page filter, such as "E-commerce" or "SEO"
+  category: nullableJson(optionalLocalized(60)),
   seoTitle: nullableJson(optionalLocalized(200)),
   seoDescription: nullableJson(optionalLocalized(400)),
   status: z.enum(['DRAFT', 'PUBLISHED']).optional(),

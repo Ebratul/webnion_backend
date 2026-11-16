@@ -29,6 +29,7 @@ const toSummary = (row: BlogPost, locale: Locale) => {
     cover: row.cover,
     coverAlt: pickText(row.coverAlt, locale),
     tags: tagsOf(row),
+    category: pickText(row.category, locale),
     publishedAt: row.publishedAt,
     authorName: row.authorName,
     readingMinutes: readingMinutes(content.blocks),

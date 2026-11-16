@@ -106,7 +106,7 @@ const active = { where: { isActive: true } };
 
 // Everything a visitor might ask about, in both languages
 const build = async (): Promise<AiDocument[]> => {
-  const [services, projects, products, caseStudies, faqs, pricing, team, technologies, posts, contact, siteText] = await Promise.all([
+  const [services, projects, products, caseStudies, faqs, pricing, team, technologies, posts, pages, contact, siteText] = await Promise.all([
     prisma.service.findMany(active),
     prisma.project.findMany(active),
     prisma.product.findMany(active),
@@ -116,6 +116,7 @@ const build = async (): Promise<AiDocument[]> => {
     prisma.teamMember.findMany(active),
     prisma.technology.findMany(active),
     prisma.blogPost.findMany({ where: { status: 'PUBLISHED' } }),
+    prisma.page.findMany(active),
     contactDocuments(),
     siteTextDocuments(),
   ]);
@@ -134,7 +135,9 @@ const build = async (): Promise<AiDocument[]> => {
     ...rowsToDocuments('faq', rows(faqs), (_row, locale) => `/${locale}`),
     ...rowsToDocuments('pricing', rows(pricing), (_row, locale) => `/${locale}#pricing`),
     ...rowsToDocuments('team', rows(team), (_row, locale) => `/${locale}/team`),
-    ...rowsToDocuments('blog', rows(posts), (row, locale) => `/${locale}/blog/${row.slug}`),
+    // The blog is called Insights on the website
+    ...rowsToDocuments('blog', rows(posts), (row, locale) => `/${locale}/insights/${row.slug}`),
+    ...rowsToDocuments('page', rows(pages), (row, locale) => `/${locale}/${row.slug}`),
     ...technologyDocs,
     ...contact,
     ...siteText,

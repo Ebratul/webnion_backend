@@ -139,6 +139,8 @@ export const writeSchema = z.strictObject({
   languages: z.array(z.enum(['en', 'bn'])).min(1).max(2).default(['en']),
   maxPictures: z.number().int().min(0).max(6).optional(),
   slug: slugSchema.optional(),
+  // Typed in AI Studio and saved on the draft as its Insights category
+  category: z.string().trim().max(60).optional(),
 });
 
 export type AiSettingsUpdate = z.infer<typeof AiValidation.update>;

@@ -12,6 +12,7 @@ import { HeroBackgroundRouter } from '../module/hero-background/hero-background.
 import { HomeRouter } from '../module/home/home.router.js';
 import { InquiryRouter } from '../module/inquiry/inquiry.router.js';
 import { IntegrationRouter } from '../module/integration/integration.router.js';
+import { PageRouter } from '../module/page/page.router.js';
 import { PricingRouter } from '../module/pricing/pricing.router.js';
 import { ProductRouter } from '../module/product/product.router.js';
 import { ProjectRouter } from '../module/project/project.router.js';
@@ -46,5 +47,6 @@ router.use('/clients', ClientRouter);
 router.use('/inquiries', InquiryRouter);
 router.use('/uploads', UploadRouter);
 router.use('/blog-posts', BlogPostRouter);
+router.use('/pages', PageRouter);
 router.use('/ai', AiRouter);
 router.use('/integrations', IntegrationRouter);

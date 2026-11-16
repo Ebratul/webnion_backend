@@ -24,6 +24,8 @@ let adminToken = '';
 let editorToken = '';
 
 beforeAll(async () => {
+  // The chat test sends from one address, and the five-minute limit per address would refuse a quick second run
+  await prisma.inquiry.deleteMany({ where: { email: 'chat@example.com' } });
   await prisma.user.deleteMany({ where: { email: { in: USERS.map((user) => user.email) } } });
   const passwordHash = await bcrypt.hash(PASSWORD, 4);
   await prisma.user.createMany({ data: USERS.map((user) => ({ ...user, passwordHash })) });
@@ -161,6 +163,7 @@ describe('blog posts', () => {
     excerpt: { en: 'Why speed matters', bn: '' },
     content: { en: [{ type: 'heading', text: 'Speed' }, { type: 'paragraph', text: 'Visitors leave slow pages.' }, { type: 'image', src: '/images/a.webp', alt: 'A chart' }], bn: [] },
     tags: 'speed, seo ,, ',
+    category: { en: 'Performance', bn: 'পারফরম্যান্স' },
   };
   let id = '';
 
@@ -178,7 +181,8 @@ describe('blog posts', () => {
     const res = await request(app).patch(`${API}/blog-posts/${id}`).set('Authorization', adminToken).send({ status: 'PUBLISHED' }).expect(200);
     expect(res.body.data.publishedAt).toBeTruthy();
     const detail = await request(app).get(`${API}/blog-posts/${post.slug}?locale=bn`).expect(200);
-    expect(detail.body.data).toMatchObject({ title: 'Fast websites sell more', contentLocale: 'en', tags: ['speed', 'seo'] });
+    expect(detail.body.data).toMatchObject({ title: 'Fast websites sell more', contentLocale: 'en', tags: ['speed', 'seo'], category: 'পারফরম্যান্স' });
+    expect((await request(app).get(`${API}/blog-posts?locale=en`).expect(200)).body.data[0].category).toBe('Performance');
     expect(detail.body.data.content[2]).toEqual({ type: 'image', src: '/images/a.webp', alt: 'A chart' });
     const tagged = await request(app).get(`${API}/blog-posts?tag=seo`).expect(200);
     expect(tagged.body.data).toHaveLength(1);
@@ -196,6 +200,7 @@ describe('blog posts', () => {
     await request(app).post(`${API}/blog-posts`).set('Authorization', adminToken).send({ ...post, slug: 'x2', content: { en: [{ type: 'image', src: 'javascript:alert(1)' }] } }).expect(400);
     await request(app).post(`${API}/blog-posts`).set('Authorization', adminToken).send({ ...post, slug: 'x3', content: { en: [{ type: 'html', text: '<script>' }] } }).expect(400);
     await request(app).post(`${API}/blog-posts`).send(post).expect(401);
+    await request(app).post(`${API}/blog-posts`).set('Authorization', adminToken).send({ ...post, slug: 'x4', category: { en: 'x'.repeat(61), bn: '' } }).expect(400);
   });
 
   it('records changes in the activity log', async () => {

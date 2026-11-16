@@ -100,10 +100,14 @@ Base path: `/api/v1`. Staff requests send `Authorization: Bearer <token>`. Error
 `/services/:slug`, `/projects/:slug` and `/case-studies/:slug` return one item with its full content. `/products` also
 accepts `q`, `type`, `category`, `pricing` and `sort`. `GET /home` returns all homepage content in one response.
 
-### Blog
+### Insights (Blog) and Pages
 
+The website shows the blog as Insights. Posts carry an optional `category` (`{ en, bn }`).
 `GET /blog-posts` (published, `?tag=`) and `GET /blog-posts/:slug` are public. Staff use `GET /blog-posts/all`,
 `GET /blog-posts/id/:id`, `POST`, `PATCH /:id` and `DELETE /:id`. Drafts and posts with a future date stay hidden.
+
+Custom pages such as Privacy Policy use the content routes on `/pages` (`GET /pages`, `/pages/all`, `POST`, `PATCH`,
+`DELETE`) plus `GET /pages/:slug`. Addresses the website already uses are refused.
 
 ### Site and Leads
 
