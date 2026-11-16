@@ -176,6 +176,19 @@ tests/             Vitest integration tests
 
 ## Deployment
 
+### Hostinger VPS (one server for everything)
+
+[deploy/hostinger](deploy/hostinger/README.md) sets up the website, the API, the AI service and MySQL on one Ubuntu
+server behind Nginx with HTTPS, in one command, and updates it with another:
+
+```bash
+bash deploy/hostinger/setup-server.sh --domain example.com --api-domain api.example.com --email you@example.com
+sudo bash deploy/hostinger/deploy.sh --pull
+```
+
+On a long-running server the API keeps a pool of 10 database connections (`DATABASE_CONNECTION_LIMIT`), stores uploads
+in `UPLOAD_DIR`, and reaches the AI service at `http://127.0.0.1:8000`.
+
 ### Vercel
 
 The API runs as one function, `api/index.js`, which loads the compiled `dist/app.js`. Routing, the region, the function
@@ -197,7 +210,7 @@ vercel deploy --prod
 - `.vercelignore` keeps `.env` and `uploads/` out of the upload. The Vercel CLI does not read `.gitignore`, so keep it up
   to date.
 
-### A Server of Your Own
+### Uploads and Backups on a Server
 
 Uploaded files live in the uploads folder when neither Cloudinary nor Vercel Blob is used. Keep it outside the app folder
 with an absolute `UPLOAD_DIR`, allow large bodies in Nginx (`client_max_body_size 300m;`), and back it up together with

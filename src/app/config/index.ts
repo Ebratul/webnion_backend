@@ -18,7 +18,9 @@ const envSchema = z.object({
   // The PEM certificate of the database host's own authority, for hosts like Aiven. \\n in a one-line value is read as a line break.
   DATABASE_CA_CERT: optionalEnv,
   // Connections each running copy of the API may hold. Copies times this must stay under the host's limit.
-  DATABASE_CONNECTION_LIMIT: z.coerce.number().int().min(1).max(20).default(1),
+  // On Vercel each copy is one frozen-between-requests function, so 1 keeps inside small hosted plans. A long-running server
+  // (a VPS) serves many requests at once from one process, so it gets a real pool.
+  DATABASE_CONNECTION_LIMIT: z.coerce.number().int().min(1).max(20).default(process.env.VERCEL ? 1 : 10),
   CORS_ORIGINS: z.string().default('http://localhost:3000'),
   TRUST_PROXY_HOPS: z.coerce.number().int().min(0).default(0),
   JWT_SECRET: z.string().min(32, 'JWT_SECRET must be at least 32 characters'),
@@ -61,9 +63,11 @@ if (cloudinaryKeysSet > 0 && cloudinaryKeysSet < 3) {
 }
 
 const agentUrl = parsed.data.AGENT_URL?.replace(/\/+$/, '');
-// Keys travel to the AI service, so outside local development it must be reached over https
-if (agentUrl && parsed.data.NODE_ENV === 'production' && !agentUrl.startsWith('https://')) {
-  throw new Error('Invalid environment variables:\n  AGENT_URL must start with https:// in production');
+// Keys travel to the AI service, so in production it must be reached over https, unless it runs on this same machine
+// (a VPS), where the request never leaves the server
+const agentOnThisMachine = agentUrl ? /^http:\/\/(127\.0\.0\.1|localhost|\[::1\])(:\d+)?(\/|$)/.test(agentUrl) : false;
+if (agentUrl && parsed.data.NODE_ENV === 'production' && !agentUrl.startsWith('https://') && !agentOnThisMachine) {
+  throw new Error('Invalid environment variables:\n  AGENT_URL must start with https:// in production, or be http://127.0.0.1 on the same server');
 }
 
 export const config = {

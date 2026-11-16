@@ -50,5 +50,10 @@
     "@types/supertest": "^7.2.1",
     "supertest": "^7.3.1",
     "vitest": "^5.1.0"
+  },
+  "overrides": {
+    "@vercel/cli-config": {
+      "zod": "^4.6.7"
+    }
   }
 }

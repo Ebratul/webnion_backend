@@ -1,0 +1,72 @@
+# Webnion on one server. setup-server.sh fills in the names and certbot adds HTTPS.
+# The apps listen on 127.0.0.1 only; the AI service (port 8000) is never exposed.
+
+# The website and the admin panel
+server {
+    listen 80;
+    listen [::]:80;
+    server_name __SITE_NAMES__;
+
+    # Admin uploads pass through the website's own proxy, up to the API's 300 MB limit
+    client_max_body_size 300m;
+
+    gzip on;
+    gzip_types text/plain text/css application/javascript application/json image/svg+xml;
+
+    # Built files never change their name, so browsers may keep them for a year
+    location /_next/static/ {
+        proxy_pass http://127.0.0.1:3000;
+        proxy_set_header Host $host;
+        add_header Cache-Control "public, max-age=31536000, immutable";
+    }
+
+    # The admin panel streams AI answers and long AI Studio jobs, so nothing is held back
+    location /api/admin/ {
+        proxy_pass http://127.0.0.1:3000;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_buffering off;
+        proxy_request_buffering off;
+        proxy_read_timeout 310s;
+        proxy_send_timeout 310s;
+    }
+
+    location / {
+        proxy_pass http://127.0.0.1:3000;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_read_timeout 120s;
+    }
+}
+
+# The API, used by browsers for the inquiry form and the chat assistant
+server {
+    listen 80;
+    listen [::]:80;
+    server_name __API_DOMAIN__;
+
+    client_max_body_size 300m;
+
+    gzip on;
+    gzip_types application/json text/plain;
+
+    location / {
+        proxy_pass http://127.0.0.1:5000;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        # Chat answers stream as Server-Sent Events; the API also sends X-Accel-Buffering: no
+        proxy_buffering off;
+        proxy_request_buffering off;
+        proxy_read_timeout 310s;
+        proxy_send_timeout 310s;
+    }
+}
