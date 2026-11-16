@@ -1,153 +1,230 @@
 # Webnion Backend
 
-REST API powering the [Webnion](https://webnion.com) website, built with Express 5, TypeScript, Prisma and MySQL 8.
+The REST API behind the **[Webnion](https://webnion.com)** website and its admin panel. Built with Express 5,
+TypeScript, Prisma 7 and MySQL 8, and deployed on Vercel.
+
+![Node.js](https://img.shields.io/badge/Node.js-22+-339933?logo=nodedotjs&logoColor=white)
+![Express](https://img.shields.io/badge/Express-5-000000?logo=express)
+![TypeScript](https://img.shields.io/badge/TypeScript-7-3178C6?logo=typescript&logoColor=white)
+![Prisma](https://img.shields.io/badge/Prisma-7-2D3748?logo=prisma)
+![MySQL](https://img.shields.io/badge/MySQL-8-4479A1?logo=mysql&logoColor=white)
+![Tests](https://img.shields.io/badge/tests-Vitest-6E9F18?logo=vitest&logoColor=white)
+
+## The Webnion Platform
+
+| Repository | Role |
+| --- | --- |
+| [webnionfrontend](https://github.com/webnion/webnionfrontend) | Public website and admin panel, Next.js on Vercel |
+| **webnionbackend** (this one) | REST API, Express + Prisma + MySQL |
+| [webnion_rag_agent](https://github.com/webnion/webnion_rag_agent) | AI service: chat assistant, blog writer, search index |
+
+## Features
+
+- **Content API** for services, projects, products, case studies, customer reviews, delivery stories, outcome cards,
+  pricing plans, FAQs, team, client logos, technologies, hero backgrounds and the blog. Every text field is stored in
+  English and Bangla; public reads return one language with `?locale=en|bn`.
+- **Site settings**: brand, contact details, homepage sections, menus and footer, the pricing page, site options and
+  overrides for any piece of website text.
+- **Inquiries** from the contact form and the chat assistant, with a spam filter: blocked addresses, domains and words, a
+  wait between messages from one address, link limits, throwaway inboxes, copied messages and a honeypot. Spam is dropped
+  quietly; mistakes a real person can fix get a clear, coded error the website shows in their language.
+- **Email notifications** for every inquiry, through an SMTP server set in the admin panel.
+- **Uploads** of images and videos up to 300 MB. The file type is read from the file's own bytes, never its name, and
+  files go to Cloudinary, Vercel Blob or the local disk.
+- **AI features** through the [AI service](https://github.com/webnion/webnion_rag_agent): the site assistant (streamed),
+  the admin assistant, AI Studio for blog posts, picture generation, a Pinecone search index and usage reports.
+- **Accounts and audit**: admin and editor roles, JWT sign-in, and an activity log of every change and sign-in.
 
 ## Getting Started
 
-Requires Node.js 22+ and Docker.
+Requires Node.js 22 or newer and Docker.
 
 ```bash
 npm install
-cp .env.example .env          # Then set JWT_SECRET and ADMIN_PASSWORD
-docker compose up -d
+cp .env.example .env          # then set JWT_SECRET and ADMIN_PASSWORD
+docker compose up -d          # MySQL on 127.0.0.1:3307
 npm run db:deploy
-npm run db:seed
+npm run db:seed               # first admin account and starter content
 npm run dev                   # http://localhost:5000
 ```
 
+### Scripts
+
+| Command | Purpose |
+| --- | --- |
+| `npm run dev` | API with reload on change |
+| `npm run build` / `npm start` | Compile and run the production build |
+| `npm test` | Integration tests against a separate `webnion_test` database, created automatically |
+| `npm run typecheck` | TypeScript check |
+| `npm run db:migrate` | Create and apply a migration during development |
+| `npm run db:deploy` | Apply migrations to a database |
+| `npm run db:seed` | Fill empty tables. Never overwrites edits |
+| `npm run media:migrate` | Move files from the uploads folder to Cloudinary |
+
+### Environment
+
+See [.env.example](.env.example) for every variable with a short explanation. The essentials:
+
+| Variable | Purpose |
+| --- | --- |
+| `DATABASE_URL` | `mysql://` address. Add `DATABASE_CA_CERT` for hosts with their own certificate authority, such as Aiven |
+| `JWT_SECRET` | At least 32 random characters: `openssl rand -hex 32` |
+| `CORS_ORIGINS` | The website's address, comma separated |
+| `AI_SECRETS_KEY` | Encrypts passwords and keys saved in the admin panel. Changing it makes them unreadable |
+| `AGENT_URL`, `AGENT_SHARED_SECRET` | The AI service and the secret both sides sign requests with |
+| `CRON_SECRET` | Sent by Vercel Cron to the nightly search index check |
+
+`.env` and `.env.*` files are ignored by git. Only `.env.example` is committed.
+
+The SMTP server and Cloudinary can be set in `.env` (`SMTP_*`, `CLOUDINARY_*`), but they are normally set in the admin
+panel under **Settings → Email & Storage**, which checks them before saving and stores passwords encrypted. Settings saved
+there take priority.
+
 ## API
 
-Base path: `/api/v1`. Public reads accept `?locale=en|bn`.
+Base path: `/api/v1`. Staff requests send `Authorization: Bearer <token>`. Errors share one shape:
+`{ success: false, message, code?, details?, errors? }`.
+
+### Content
+
+`/services`, `/projects`, `/products`, `/case-studies`, `/testimonials`, `/delivery-stories`, `/outcome-cards`,
+`/pricing-plans`, `/faqs`, `/team`, `/clients`, `/technologies`, `/hero-backgrounds`
 
 | Method | Path | Access | Purpose |
 | --- | --- | --- | --- |
-| GET | `/home` | Public | All homepage content in one response |
-| POST | `/inquiries` | Public, rate limited | Submit a project inquiry |
-| GET, PATCH | `/inquiries`, `/inquiries/:id` | Staff | Read and update inquiries |
-| POST | `/auth/login` | Public, rate limited | Get a JWT |
-| GET | `/auth/me` | Staff | Current user |
-| GET, POST, PATCH, DELETE | `/users` | Admin | Manage staff accounts |
+| GET | `/<resource>` | Public | Visible items in one language |
+| GET | `/<resource>/all` | Staff | Every item in both languages |
+| POST | `/<resource>` | Staff | Create |
+| PATCH, DELETE | `/<resource>/:id` | Staff | Update, delete |
 
-Content resources: `/services`, `/projects`, `/products`, `/case-studies`, `/testimonials`, `/delivery-stories`, `/pricing-plans`, `/faqs`, `/team`, `/clients`.
+`/services/:slug`, `/projects/:slug` and `/case-studies/:slug` return one item with its full content. `/products` also
+accepts `q`, `type`, `category`, `pricing` and `sort`. `GET /home` returns all homepage content in one response.
 
-| Method | Path | Access |
-| --- | --- | --- |
-| GET | `/<resource>` | Public: active items, localized |
-| GET | `/<resource>/all` | Staff: every item with both languages |
-| POST | `/<resource>` | Staff |
-| PATCH, DELETE | `/<resource>/:id` | Staff |
+### Blog
 
-`/services/:slug`, `/projects/:slug` and `/case-studies/:slug` return one item with its full content. `/products` also accepts `q`, `type`, `category`, `pricing` and `sort`.
+`GET /blog-posts` (published, `?tag=`) and `GET /blog-posts/:slug` are public. Staff use `GET /blog-posts/all`,
+`GET /blog-posts/id/:id`, `POST`, `PATCH /:id` and `DELETE /:id`. Drafts and posts with a future date stay hidden.
 
-Staff can upload images and videos with `POST /uploads`.
-
-Blog: `GET /blog-posts` (published, `?tag=`), `GET /blog-posts/:slug`, and for staff `GET /blog-posts/all`, `GET /blog-posts/id/:id`,
-`POST`, `PATCH /:id`, `DELETE /:id`. Drafts and posts with a future date stay hidden.
-
-AI (needs the Python service in `webnion_rag_agent`):
+### Site and Leads
 
 | Method | Path | Access | Purpose |
 | --- | --- | --- | --- |
-| GET | `/ai/public-config` | Public | Whether to show the chat button, its greeting and suggestions. No secrets |
-| POST | `/ai/chat` | Public, rate limited, daily caps | The site assistant, streamed as Server-Sent Events |
-| GET, POST | `/ai/admin-config`, `/ai/chat/admin` | Staff | The assistant inside the admin panel |
-| GET, PATCH | `/ai/settings` | Admin | Switches, models (pictures also from Cloudflare Workers AI with an account ID), encrypted keys (only the last four characters come back), limits, greeting |
-| POST | `/ai/settings/test` | Admin | Tests a provider, model and key, and records what the model supports |
+| GET | `/site-settings` | Public | Brand, contact, homepage, menus, options and text overrides |
+| PATCH | `/site-settings` | Staff | Save any of them |
+| GET | `/site-settings/status` | Staff | Whether emails can be sent |
+| POST | `/inquiries` | Public, rate limited | Send an inquiry |
+| GET | `/inquiries` | Staff | All inquiries |
+| PATCH, DELETE | `/inquiries/:id` | Staff | Update the status, delete |
+| POST | `/inquiries/:id/block` | Staff | Block the sender and delete their messages |
+| GET, PUT | `/inquiries/spam-filter` | Staff | Spam rules and recently stopped messages |
+| POST | `/uploads` | Staff | Upload an image or a video |
+
+### Accounts and Settings
+
+| Method | Path | Access | Purpose |
+| --- | --- | --- | --- |
+| POST | `/auth/login` | Public, rate limited | Sign in |
+| POST | `/auth/logout` | Staff | Sign out, recorded in the activity log |
+| GET | `/auth/me` | Staff | The signed-in user |
+| GET, POST, PATCH, DELETE | `/users` | Admin | Staff accounts |
+| GET | `/activity-logs` | Admin | Changes and sign-ins, filterable |
+| GET | `/integrations` | Admin | Email server and media storage, without secrets |
+| PUT, DELETE | `/integrations/mail`, `/integrations/media` | Admin | Save after a live check, or remove |
+| POST | `/integrations/mail/test`, `/integrations/media/test` | Admin | Send a test email, ping Cloudinary |
+
+### AI
+
+| Method | Path | Access | Purpose |
+| --- | --- | --- | --- |
+| GET | `/ai/public-config` | Public | Whether to show the chat, its greeting and suggestions |
+| POST | `/ai/chat` | Public, rate limited, daily caps | Site assistant, streamed as Server-Sent Events |
+| GET, POST | `/ai/admin-config`, `/ai/chat/admin` | Staff | Assistant in the admin panel |
+| GET, PATCH | `/ai/settings` | Admin | Providers, models, encrypted keys, limits |
+| POST | `/ai/settings/test` | Admin | Test a provider, model and key |
 | GET | `/ai/usage?days=` | Admin | Requests, tokens, pictures and estimated cost per day |
-| POST | `/ai/index/site-text`, `/ai/index/rebuild`, `/ai/index/search` | Admin | Pinecone search index |
-| GET | `/ai/index/documents` | Admin | The records the assistant answers from |
-| GET | `/ai/index/cron` | Vercel Cron with `CRON_SECRET` | Nightly index check |
-| GET, POST | `/ai/studio/status`, `/ai/studio/outline`, `/ai/studio/write`, `/ai/studio/posts/:id/picture`, `/ai/studio/posts/:id/translate` | Staff | AI Studio |
+| POST | `/ai/index/site-text`, `/ai/index/rebuild`, `/ai/index/search` | Admin | Search index |
+| GET | `/ai/index/documents` | Admin | Records the assistant answers from |
+| GET | `/ai/index/cron` | Vercel Cron | Nightly index check |
+| GET, POST | `/ai/studio/*` | Staff | AI Studio: outline, write, pictures, translation |
 
-Staff requests send `Authorization: Bearer <token>`.
+## Security
 
-## Testing
+- Helmet headers, a CORS allow-list, and rate limits on the API, sign-in, inquiries, chat and admin checks.
+- Every input is validated with strict Zod schemas, so unknown fields are refused rather than stored.
+- Passwords are hashed with bcrypt. Saved provider keys, the SMTP password and the Cloudinary secret are encrypted with
+  AES-256-GCM, and only their last four characters are ever sent to the browser.
+- Addresses typed in the admin panel (AI base URLs, the SMTP server) must be public servers, so they cannot reach internal
+  systems.
+- Requests to the AI service are signed with HMAC and refused if old, repeated or changed.
 
-```bash
-npm test
+## Project Structure
+
+```
+src/
+  app/
+    config/        Validated environment
+    lib/           Prisma client, mailer, Cloudinary, encryption, address checks
+    middleware/    Auth, validation, rate limits, error handling, activity trail
+    module/<x>/    Router, controller, service, validation and types per feature
+    routes/        Mounts every module under /api/v1
+    templates/     Email templates
+    utils/         Shared helpers and the content factory
+prisma/            Schema, migrations and seed
+api/index.js       Vercel entry point
+tests/             Vitest integration tests
 ```
 
-Tests run against a separate `webnion_test` database, which is created automatically.
+## Deployment
 
-## Inquiry Emails
+### Vercel
 
-Inquiries are always saved to the database. To also receive them by email, set `SMTP_HOST` and the related variables in `.env`.
-
-## Cloudinary
-
-Images and videos uploaded from the admin panel are stored in the uploads folder until Cloudinary keys are set. No code
-changes are needed to switch.
-
-1. In the [Cloudinary console](https://console.cloudinary.com), open **Settings > API Keys** and copy the cloud name, API key and API secret.
-2. Add all three to `.env` on the server, and keep them out of git:
-
-   ```bash
-   CLOUDINARY_CLOUD_NAME=your-cloud-name
-   CLOUDINARY_API_KEY=your-api-key
-   CLOUDINARY_API_SECRET=your-api-secret
-   ```
-
-3. Restart the API. The startup log says where uploads are stored. New uploads now go to Cloudinary.
-4. Optionally move files the site already uses, such as the review videos:
-
-   ```bash
-   npm run media:migrate -- --dry-run   # List what would move
-   npm run media:migrate                # Move them and update the database
-   ```
-
-The move keeps local files as a backup. A file that fails stays local and keeps working, and running the command again
-retries it. Check your plan's size limit first: a file over the limit is refused. Files in the frontend's
-`public/images` folder are not moved.
-
-## Uploads on a VPS
-
-Review videos and files uploaded from the admin panel live in the uploads folder. It is not in git, so it has to be copied
-to the server and backed up separately.
-
-1. Keep it outside the app folder so a redeploy cannot delete it, by setting an absolute path in `.env`:
-
-   ```bash
-   UPLOAD_DIR=/var/www/webnion/uploads
-   ```
-
-2. Copy the existing files to the server once, including `reviews/` with the four review videos:
-
-   ```bash
-   rsync -avz uploads/ user@your-server:/var/www/webnion/uploads/
-   ```
-
-3. Allow large uploads through Nginx, matching the API's 300 MB limit:
-
-   ```nginx
-   client_max_body_size 300m;
-   ```
-
-4. Back up the uploads folder and the database together, because the database only stores paths to these files:
-
-   ```bash
-   rsync -avz user@your-server:/var/www/webnion/uploads/ ./backup/uploads/
-   ssh user@your-server 'pg_dump "$DATABASE_URL"' > ./backup/webnion.sql
-   ```
-
-## Deploying on Vercel
-
-The API runs as one function, `api/index.js`, which loads the compiled `dist/app.js`. Everything else is in `vercel.json`.
+The API runs as one function, `api/index.js`, which loads the compiled `dist/app.js`. Routing, the region, the function
+time limit and the nightly cron are in `vercel.json`.
 
 ```bash
 vercel deploy --prod
 ```
 
-- Set `DATABASE_URL` (a `mysql://` address; `?ssl-mode=REQUIRED` turns on TLS) and, for a host with its own certificate
-  authority such as Aiven, `DATABASE_CA_CERT` (its CA certificate, PEM). The connection is always verified. Each running copy of
-  the API holds at most `DATABASE_CONNECTION_LIMIT` connections (default 1), closes idle ones after 5 seconds, and MySQL drops any
-  connection idle for 30 seconds, because Aiven's free plan allows about 46 in all and Vercel freezes idle functions. Then `JWT_SECRET`, `CORS_ORIGINS` and `TRUST_PROXY_HOPS=1` in the project. Do not set
-  `NODE_ENV`: Vercel sets it at runtime, and setting it at build time would skip the build tools.
-- Run migrations and the seed from your machine:
-  `DATABASE_URL=<mysql address> npm run db:deploy`, then `npm run db:seed`. Set `REVIEW_VIDEO_BASE` to seed videos hosted elsewhere.
-- `.vercelignore` keeps `.env` and `uploads/` out of the upload. The Vercel CLI does not read `.gitignore`, so keep it up to date.
-- Vercel keeps no files on disk, so admin uploads return 503 until the three `CLOUDINARY_*` keys are set.
-- Vercel limits each request to 4.5MB, so larger uploads fail even with Cloudinary on.
-- AI: set `AGENT_URL` (the AI service's https address), `AGENT_SHARED_SECRET` (the same value as on the AI service),
-  `AI_SECRETS_KEY` (32 or more random characters; changing it makes saved provider keys unreadable) and `CRON_SECRET`.
-  Provider, Pinecone and LangSmith keys are entered in AI Settings, not as environment variables. `vercel.json` gives the
-  function five minutes for AI Studio and schedules the nightly index check.
+- Set `DATABASE_URL` (add `?ssl-mode=REQUIRED` for TLS) and, for a host with its own certificate authority such as Aiven,
+  `DATABASE_CA_CERT`. The connection is always verified.
+- Each running copy holds at most `DATABASE_CONNECTION_LIMIT` connections (default 1), closes idle ones after 5 seconds,
+  and MySQL drops any connection idle for 30 seconds. This keeps well inside small hosted plans while Vercel freezes idle
+  functions.
+- Also set `JWT_SECRET`, `CORS_ORIGINS`, `TRUST_PROXY_HOPS=1`, `AI_SECRETS_KEY` and, for AI, `AGENT_URL`,
+  `AGENT_SHARED_SECRET` and `CRON_SECRET`. Do not set `NODE_ENV`; Vercel sets it at runtime.
+- Run migrations from your machine: `DATABASE_URL=<mysql address> npm run db:deploy`, then `npm run db:seed` once.
+- Without Cloudinary, uploads go to Vercel Blob (`BLOB_READ_WRITE_TOKEN`). Vercel limits a request body to 4.5 MB.
+- `.vercelignore` keeps `.env` and `uploads/` out of the upload. The Vercel CLI does not read `.gitignore`, so keep it up
+  to date.
+
+### A Server of Your Own
+
+Uploaded files live in the uploads folder when neither Cloudinary nor Vercel Blob is used. Keep it outside the app folder
+with an absolute `UPLOAD_DIR`, allow large bodies in Nginx (`client_max_body_size 300m;`), and back it up together with
+the database, which only stores paths to the files:
+
+```bash
+rsync -avz user@your-server:/var/www/webnion/uploads/ ./backup/uploads/
+ssh user@your-server 'mysqldump --single-transaction webnion' > ./backup/webnion.sql
+```
+
+### Moving Uploads to Cloudinary
+
+```bash
+npm run media:migrate -- --dry-run   # list what would move
+npm run media:migrate                # move the files and update the database
+```
+
+Local files are kept as a backup. A file that fails stays local and keeps working, and running the command again retries
+it.
+
+## Contributing
+
+- `npm run typecheck` and `npm test` pass before every push.
+- Use `AppError` for expected failures and strict Zod schemas for input. Never put `.default()` in a schema that is also
+  used with `.partial()`.
+- Commit messages have a short summary line and a body explaining what changed and why.
+
+## License
+
+Proprietary. © Webnion. All rights reserved.
