@@ -55,7 +55,7 @@ const main = async () => {
     }
 
     try {
-      const url = await uploadToCloudinary(filePath, VIDEO_FILE.test(filePath) ? 'video' : 'image');
+      const url = await uploadToCloudinary(filePath, VIDEO_FILE.test(filePath) ? 'video' : 'image', config.cloudinary!);
       await db.beginTransaction();
       for (const [table, column, type] of COLUMNS) {
         // A JSON column is updated as text and read back as JSON, so a path inside an article is replaced too

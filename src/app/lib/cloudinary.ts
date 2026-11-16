@@ -1,22 +1,14 @@
 import { v2 as cloudinary, type UploadApiResponse } from 'cloudinary';
-import { config } from '../config/index.js';
+import type { MediaStorage } from '../module/integration/integration.service.js';
 
 const VIDEO_CHUNK_SIZE = 20 * 1024 * 1024;
 const REQUEST_TIMEOUT = 10 * 60 * 1000;
 
-if (config.cloudinary) {
-  cloudinary.config({
-    cloud_name: config.cloudinary.cloudName,
-    api_key: config.cloudinary.apiKey,
-    api_secret: config.cloudinary.apiSecret,
-    secure: true,
-  });
-}
+// Cloudinary's settings come from the admin panel or .env (IntegrationService.mediaStorage), so they are set per upload
+export const uploadToCloudinary = async (filePath: string, kind: 'image' | 'video', media: MediaStorage) => {
+  cloudinary.config({ cloud_name: media.cloudName, api_key: media.apiKey, api_secret: media.apiSecret, secure: true });
 
-export const uploadToCloudinary = async (filePath: string, kind: 'image' | 'video') => {
-  if (!config.cloudinary) throw new Error('Cloudinary is not configured');
-
-  const options = { resource_type: kind, folder: config.cloudinary.folder, timeout: REQUEST_TIMEOUT };
+  const options = { resource_type: kind, folder: media.folder, timeout: REQUEST_TIMEOUT };
 
   // upload_large sends big files in chunks. It reports through a callback and returns a stream, and an
   // 'error' event on that stream with no listener would crash the whole API.

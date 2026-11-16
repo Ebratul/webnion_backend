@@ -52,7 +52,7 @@ describe('uploads with Cloudinary keys set', () => {
     const res = await request(app).post(`${API}/uploads`).set('Authorization', token).attach('file', png, 'a.png').expect(201);
 
     expect(res.body.data).toEqual({ path: 'https://res.cloudinary.com/demo/image/upload/a.png', kind: 'image' });
-    expect(uploadToCloudinary).toHaveBeenCalledWith(expect.stringContaining('.incoming-'), 'image');
+    expect(uploadToCloudinary).toHaveBeenCalledWith(expect.stringContaining('.incoming-'), 'image', expect.objectContaining({ cloudName: 'demo' }));
     expect(await filesOnDisk()).toEqual([]);
   });
 
@@ -61,7 +61,7 @@ describe('uploads with Cloudinary keys set', () => {
     const res = await request(app).post(`${API}/uploads`).set('Authorization', token).attach('file', mp4, { filename: 'photo.png', contentType: 'image/png' }).expect(201);
 
     expect(res.body.data.kind).toBe('video');
-    expect(uploadToCloudinary).toHaveBeenCalledWith(expect.any(String), 'video');
+    expect(uploadToCloudinary).toHaveBeenCalledWith(expect.any(String), 'video', expect.objectContaining({ cloudName: 'demo' }));
   });
 
   it('never sends a rejected file type to Cloudinary', async () => {

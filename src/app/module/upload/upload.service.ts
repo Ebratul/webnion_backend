@@ -7,6 +7,7 @@ import multer from 'multer';
 import { put } from '@vercel/blob';
 import { config } from '../../config/index.js';
 import { uploadToCloudinary } from '../../lib/cloudinary.js';
+import { IntegrationService, type MediaStorage } from '../integration/integration.service.js';
 import { AppError } from '../../utils/AppError.js';
 
 const MB = 1024 * 1024;
@@ -55,9 +56,9 @@ export const receiveFile = multer({
   limits: { fileSize: MAX_VIDEO_SIZE, files: 1 },
 }).single('file');
 
-const sendToCloudinary = async (tempPath: string, kind: 'image' | 'video') => {
+const sendToCloudinary = async (tempPath: string, kind: 'image' | 'video', media: MediaStorage) => {
   try {
-    return await uploadToCloudinary(tempPath, kind);
+    return await uploadToCloudinary(tempPath, kind, media);
   } catch (error) {
     console.error('Cloudinary upload failed', error);
     if (/too large/i.test((error as Error).message ?? '')) throw new AppError(413, 'This file is larger than your Cloudinary plan allows');
@@ -73,8 +74,10 @@ const store = async (tempPath: string) => {
     const { size } = await stat(tempPath);
     if (type.kind === 'image' && size > MAX_IMAGE_SIZE) throw new AppError(413, 'Images can be at most 10 MB');
 
-    if (config.cloudinary) {
-      const url = await sendToCloudinary(tempPath, type.kind);
+    // Cloudinary as set under Email & Storage, or in .env
+    const media = await IntegrationService.mediaStorage();
+    if (media) {
+      const url = await sendToCloudinary(tempPath, type.kind, media);
       await rm(tempPath, { force: true });
       return { path: url, kind: type.kind };
     }

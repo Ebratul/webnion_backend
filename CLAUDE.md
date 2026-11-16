@@ -46,7 +46,7 @@ src/app/utils        catchAsync, sendResponse, content factories, validators
   with the driver's defaults a burst of requests filled the server and the API could not connect for minutes.
 - Site settings (`module/site-setting`) hold one JSON row per key: contact, images, brand, homepage, navigation, options and text.
   Anything never saved is left out and the website uses its built-in value. Links in navigation are checked to be `/page`, `#section`
-  or `https://`. `navigation.offered` lists the new pages the website has already added to a saved menu. Inquiry emails go to `options.inquiryEmails`, or `INQUIRY_NOTIFY_TO` until set; they need the `SMTP_*` keys.
+  or `https://`. `navigation.offered` lists the new pages the website has already added to a saved menu. Inquiry emails go to `options.inquiryEmails`, or `INQUIRY_NOTIFY_TO` until set.
 - AI (`module/ai`): settings live in `ai_settings` (row `main`), with provider, Pinecone and LangSmith keys encrypted by
   `lib/secrets.ts` (AES-256-GCM, `AI_SECRETS_KEY`, slot name bound in). Keys never leave the API except inside signed
   requests to the Python AI service (`lib/agent.ts`, HMAC with `AGENT_SHARED_SECRET`); the browser sees `hasKey` and the
@@ -64,11 +64,18 @@ src/app/utils        catchAsync, sendResponse, content factories, validators
   cooldown is refused with an `AppError` `code` (`DISPOSABLE_EMAIL`, `TOO_MANY_LINKS`, `INQUIRY_COOLDOWN`) so the site can
   word it in both languages. The rules live in the `spamFilter` row, which `GET /site-settings` never returns; admins use
   `/inquiries/spam-filter`, and `POST /inquiries/:id/block` blocks a sender and deletes their messages.
+- Email & Storage (`module/integration`, `/integrations`, admins only): the SMTP server and Cloudinary are set in the admin
+  panel and kept in the `mailServer` and `mediaStorage` rows, which `GET /site-settings` never returns. Passwords use
+  `lib/secrets.ts` like the AI keys. Each is saved only after the server accepts it (`verify()` / `api.ping()`), and the
+  SMTP host must be public (`checkPublicHost`). `IntegrationService.mailServer()` and `mediaStorage()` fall back to the
+  `SMTP_*` and `CLOUDINARY_*` keys while a row is missing; `lib/mailer.ts` and `module/upload` always go through them.
+  Secrets the API needs before it can read the database (DATABASE_URL, JWT_SECRET, AI_SECRETS_KEY, AGENT_SHARED_SECRET,
+  CRON_SECRET) stay in the environment.
 - Uploaded files go to `UPLOAD_DIR` and are served at `/uploads`. The file type comes from its first bytes, never the name.
 
 ## Media storage
 
-Uploads go through `module/upload`. With all three `CLOUDINARY_*` keys set they are stored on Cloudinary (`lib/cloudinary.ts`), otherwise in `UPLOAD_DIR`. Setting only some keys stops the API at startup. `upload_large` returns a stream whose `error` event crashes the process if unhandled, so keep the listener.
+Uploads go through `module/upload`. With Cloudinary set under Email & Storage, or all three `CLOUDINARY_*` keys, they are stored on Cloudinary (`lib/cloudinary.ts`, credentials passed per upload), otherwise in Vercel Blob or `UPLOAD_DIR`. Setting only some keys stops the API at startup. `upload_large` returns a stream whose `error` event crashes the process if unhandled, so keep the listener.
 
 ## Deployment
 

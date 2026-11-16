@@ -32,7 +32,12 @@ export const checkPublicUrl = async (value: string): Promise<string | null> => {
   if (url.protocol !== 'https:') return 'The address must start with https://';
   if (url.username || url.password) return 'The address must not contain a user name or password';
   if (url.search || url.hash) return 'The address must not contain ? or #';
-  const host = url.hostname.replace(/^\[|\]$/g, '').replace(/\.$/, '').toLowerCase();
+  return checkPublicHost(url.hostname);
+};
+
+// A server name typed in the admin panel, such as an SMTP host, must be a public server for the same reason
+export const checkPublicHost = async (hostname: string): Promise<string | null> => {
+  const host = hostname.replace(/^\[|\]$/g, '').replace(/\.$/, '').toLowerCase();
   if (!host || BLOCKED_HOSTS.has(host) || /\.(localhost|local|internal)$/.test(host)) return 'The address must be a public server';
   if (isIP(host)) return isPublicAddress(host) ? null : 'The address must be a public server';
   try {

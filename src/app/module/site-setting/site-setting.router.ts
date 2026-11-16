@@ -21,7 +21,7 @@ SiteSettingRouter.get(
   '/status',
   auth(),
   catchAsync(async (_req, res) => {
-    sendResponse(res, 200, 'Status retrieved', { mailConfigured: isMailConfigured() });
+    sendResponse(res, 200, 'Status retrieved', { mailConfigured: await isMailConfigured() });
   }),
 );
 
