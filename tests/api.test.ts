@@ -424,6 +424,21 @@ describe('site settings', () => {
     await prisma.siteSetting.deleteMany({ where: { key: { in: ['navigation', 'options'] } } });
   });
 
+  it('saves the trade license number and the languages each page is shown in', async () => {
+    const token = `Bearer ${await loginAs()}`;
+    await request(app).patch(`${API}/site-settings`).set('Authorization', token).send({ contact: { ...contact, tradeLicense: '20266916394000061' } }).expect(200);
+    expect((await request(app).get(`${API}/site-settings`).expect(200)).body.data.contact.tradeLicense).toBe('20266916394000061');
+    await request(app).patch(`${API}/site-settings`).set('Authorization', token).send({ contact: { ...contact, tradeLicense: '' } }).expect(200);
+    await request(app).patch(`${API}/site-settings`).set('Authorization', token).send({ contact: { ...contact, tradeLicense: '<script>' } }).expect(400);
+
+    const languages = { home: 'both', portfolio: 'en', pricing: 'bn', 'page:privacy-policy': 'en' };
+    await request(app).patch(`${API}/site-settings`).set('Authorization', token).send({ languages }).expect(200);
+    expect((await request(app).get(`${API}/site-settings`).expect(200)).body.data.languages).toEqual(languages);
+    await request(app).patch(`${API}/site-settings`).set('Authorization', token).send({ languages: { home: 'fr' } }).expect(400);
+    await request(app).patch(`${API}/site-settings`).set('Authorization', token).send({ languages: { 'Bad Key!': 'en' } }).expect(400);
+    await prisma.siteSetting.deleteMany({ where: { key: 'languages' } });
+  });
+
   it('needs a login and refuses unsafe links', async () => {
     await request(app).patch(`${API}/site-settings`).send({ contact }).expect(401);
     const token = `Bearer ${await loginAs()}`;

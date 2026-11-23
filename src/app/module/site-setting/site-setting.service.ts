@@ -9,6 +9,8 @@ export interface SiteSettings {
   navigation: Record<string, unknown> | null;
   options: { whatsappButton: boolean; inquiryEmails: string[]; budgets: unknown[]; takaPrices?: { showTakaInBangla: boolean; usdToBdt: number; roundTo: number } } | null;
   pricingPage: Record<string, unknown> | null;
+  // Bangla only ('bn'), English only ('en') or both, by page; a page not listed is shown in both
+  languages: Record<string, 'en' | 'bn' | 'both'> | null;
   text: { en: Record<string, string>; bn: Record<string, string> };
 }
 
@@ -24,11 +26,12 @@ const get = async (): Promise<SiteSettings> => {
     navigation: (value('navigation') as SiteSettings['navigation']) ?? null,
     options: (value('options') as SiteSettings['options']) ?? null,
     pricingPage: (value('pricingPage') as SiteSettings['pricingPage']) ?? null,
+    languages: (value('languages') as SiteSettings['languages']) ?? null,
     text: (value('text') as SiteSettings['text']) ?? { en: {}, bn: {} },
   };
 };
 
-const update = async (input: Partial<Record<'contact' | 'images' | 'brand' | 'homepage' | 'navigation' | 'options' | 'pricingPage' | 'text', Prisma.InputJsonValue>>) => {
+const update = async (input: Partial<Record<'contact' | 'images' | 'brand' | 'homepage' | 'navigation' | 'options' | 'pricingPage' | 'languages' | 'text', Prisma.InputJsonValue>>) => {
   await prisma.$transaction(
     Object.entries(input).map(([key, value]) =>
       prisma.siteSetting.upsert({ where: { key }, update: { value: value! }, create: { key, value: value! } }),

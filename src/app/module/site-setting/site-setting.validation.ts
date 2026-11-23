@@ -13,6 +13,8 @@ const contact = z.strictObject({
   facebook: httpUrlSchema,
   instagram: httpUrlSchema,
   privacy: httpUrlSchema,
+  // The trade license number shown in the footer. Optional, and empty hides it.
+  tradeLicense: z.union([z.string().trim().regex(/^[A-Za-z0-9][A-Za-z0-9 ./-]{2,49}$/, 'Use letters, digits, spaces, dots, slashes and dashes'), z.literal('')]).optional(),
 });
 
 const images = z.strictObject({
@@ -89,6 +91,12 @@ const homepage = z.strictObject({
   hidden: z.array(z.string().regex(/^[a-zA-Z]{1,40}$/)).max(30),
 });
 
+// Which languages each page of the website is shown in: Bangla only, English only, or both with the language button.
+// Keys are the website's page names, such as "home" or "portfolio", and "page:<address>" for a custom page. A page that
+// is not listed is shown in both.
+export const PAGE_LANGUAGES = ['en', 'bn', 'both'] as const;
+const languages = z.record(z.string().regex(/^(?:[a-z][a-zA-Z]{1,39}|page:[a-z0-9-]{1,120})$/), z.enum(PAGE_LANGUAGES)).refine((value) => Object.keys(value).length <= 300, 'Too many pages');
+
 // Each entry replaces one piece of the site's built-in text. The path says which, such as hero.titleLines.0
 const textOverrides = z.record(z.string().regex(/^[\w.]{1,120}$/), z.string().trim().min(1).max(5000));
 
@@ -101,6 +109,7 @@ const update = z
     navigation: navigation.optional(),
     options: options.optional(),
     pricingPage: pricingPage.optional(),
+    languages: languages.optional(),
     text: z.strictObject({ en: textOverrides, bn: textOverrides }).optional(),
   })
   .refine((value) => Object.keys(value).length > 0, 'Nothing to update');
