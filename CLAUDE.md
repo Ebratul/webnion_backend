@@ -46,7 +46,8 @@ src/app/utils        catchAsync, sendResponse, content factories, validators
   with the driver's defaults a burst of requests filled the server and the API could not connect for minutes.
 - Site settings (`module/site-setting`) hold one JSON row per key: contact, images, brand, homepage, navigation, options, languages
   and text. `contact.tradeLicense` is the number in the website's footer (empty hides it). `languages` maps the website's page
-  names (`home`, `portfolio`…, `page:<slug>` for a custom page) to `en`, `bn` or `both`; a page not listed is in both.
+  names (`home`, `portfolio`…, `page:<slug>` for a custom page) to the language it opens in: `en`, `bn` or `both` (Auto, the
+  visitor's language); a page not listed is Auto. Every page keeps both languages.
   Anything never saved is left out and the website uses its built-in value. Links in navigation are checked to be `/page`, `#section`
   or `https://`. `navigation.offered` lists the new pages the website has already added to a saved menu. Inquiry emails go to `options.inquiryEmails`, or `INQUIRY_NOTIFY_TO` until set.
 - AI (`module/ai`): settings live in `ai_settings` (row `main`), with provider, Pinecone and LangSmith keys encrypted by

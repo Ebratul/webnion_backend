@@ -91,9 +91,10 @@ const homepage = z.strictObject({
   hidden: z.array(z.string().regex(/^[a-zA-Z]{1,40}$/)).max(30),
 });
 
-// Which languages each page of the website is shown in: Bangla only, English only, or both with the language button.
-// Keys are the website's page names, such as "home" or "portfolio", and "page:<address>" for a custom page. A page that
-// is not listed is shown in both.
+// The language each page of the website opens in: 'bn' (Bangla), 'en' (English) or 'both' (Auto, the visitor's
+// language). Every page has both languages and the language button; this is only what a visitor sees first. Keys are
+// the website's page names, such as "home" or "portfolio", and "page:<address>" for a custom page. A page that is not
+// listed is Auto.
 export const PAGE_LANGUAGES = ['en', 'bn', 'both'] as const;
 const languages = z.record(z.string().regex(/^(?:[a-z][a-zA-Z]{1,39}|page:[a-z0-9-]{1,120})$/), z.enum(PAGE_LANGUAGES)).refine((value) => Object.keys(value).length <= 300, 'Too many pages');
 
