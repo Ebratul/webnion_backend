@@ -431,10 +431,11 @@ describe('site settings', () => {
     await request(app).patch(`${API}/site-settings`).set('Authorization', token).send({ contact: { ...contact, tradeLicense: '' } }).expect(200);
     await request(app).patch(`${API}/site-settings`).set('Authorization', token).send({ contact: { ...contact, tradeLicense: '<script>' } }).expect(400);
 
-    const languages = { home: 'both', portfolio: 'en', pricing: 'bn', 'page:privacy-policy': 'en' };
+    const languages = { home: 'both', portfolio: 'en', pricing: 'bn-only', 'page:privacy-policy': 'en-only' };
     await request(app).patch(`${API}/site-settings`).set('Authorization', token).send({ languages }).expect(200);
     expect((await request(app).get(`${API}/site-settings`).expect(200)).body.data.languages).toEqual(languages);
     await request(app).patch(`${API}/site-settings`).set('Authorization', token).send({ languages: { home: 'fr' } }).expect(400);
+    await request(app).patch(`${API}/site-settings`).set('Authorization', token).send({ languages: { home: 'fr-only' } }).expect(400);
     await request(app).patch(`${API}/site-settings`).set('Authorization', token).send({ languages: { 'Bad Key!': 'en' } }).expect(400);
     await prisma.siteSetting.deleteMany({ where: { key: 'languages' } });
   });

@@ -91,11 +91,11 @@ const homepage = z.strictObject({
   hidden: z.array(z.string().regex(/^[a-zA-Z]{1,40}$/)).max(30),
 });
 
-// The language each page of the website opens in: 'bn' (Bangla), 'en' (English) or 'both' (Auto, the visitor's
-// language). Every page has both languages and the language button; this is only what a visitor sees first. Keys are
-// the website's page names, such as "home" or "portfolio", and "page:<address>" for a custom page. A page that is not
-// listed is Auto.
-export const PAGE_LANGUAGES = ['en', 'bn', 'both'] as const;
+// The languages of each page of the website. With the language button: 'bn' or 'en' (the language the page opens in) or
+// 'both' (Auto, the visitor's language). Without it: 'bn-only' or 'en-only', the one language the page is shown in.
+// Keys are the website's page names, such as "home" or "portfolio", and "page:<address>" for a custom page. A page that
+// is not listed is Auto, with the button.
+export const PAGE_LANGUAGES = ['en', 'bn', 'both', 'en-only', 'bn-only'] as const;
 const languages = z.record(z.string().regex(/^(?:[a-z][a-zA-Z]{1,39}|page:[a-z0-9-]{1,120})$/), z.enum(PAGE_LANGUAGES)).refine((value) => Object.keys(value).length <= 300, 'Too many pages');
 
 // Each entry replaces one piece of the site's built-in text. The path says which, such as hero.titleLines.0

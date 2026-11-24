@@ -9,8 +9,9 @@ export interface SiteSettings {
   navigation: Record<string, unknown> | null;
   options: { whatsappButton: boolean; inquiryEmails: string[]; budgets: unknown[]; takaPrices?: { showTakaInBangla: boolean; usdToBdt: number; roundTo: number } } | null;
   pricingPage: Record<string, unknown> | null;
-  // Bangla only ('bn'), English only ('en') or both, by page; a page not listed is shown in both
-  languages: Record<string, 'en' | 'bn' | 'both'> | null;
+  // By page: the language it opens in with the language button ('bn', 'en', 'both' for Auto), or its only language
+  // without the button ('bn-only', 'en-only'); a page not listed is Auto
+  languages: Record<string, 'en' | 'bn' | 'both' | 'en-only' | 'bn-only'> | null;
   text: { en: Record<string, string>; bn: Record<string, string> };
 }
 
