@@ -45,7 +45,8 @@ src/app/utils        catchAsync, sendResponse, content factories, validators
   function awake that long, and every session tells MySQL to drop it after 30 idle seconds. Do not raise these without a bigger plan:
   with the driver's defaults a burst of requests filled the server and the API could not connect for minutes.
 - Site settings (`module/site-setting`) hold one JSON row per key: contact, images, brand, homepage, navigation, options, languages
-  and text. `contact.tradeLicense` is the number in the website's footer (empty hides it). `languages` maps the website's page
+  and text. `contact.tradeLicense` and `contact.dbid` (Digital Business ID) are the registration numbers in the website's
+  footer (empty hides them). `languages` maps the website's page
   names (`home`, `portfolio`…, `page:<slug>` for a custom page) to `en` / `bn` (the language it opens in, with the
   language button), `both` (Auto, with the button) or `en-only` / `bn-only` (one language, button hidden); a page not listed is Auto.
   Anything never saved is left out and the website uses its built-in value. Links in navigation are checked to be `/page`, `#section`

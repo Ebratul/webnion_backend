@@ -3,6 +3,9 @@ import { assetSchema, httpUrlSchema, localizedTextSchema } from '../../utils/val
 
 const phone = z.string().trim().regex(/^\+?[\d\s-]{6,24}$/, 'Use digits, spaces and dashes only');
 
+// A registration number as printed on its certificate: letters, digits, spaces, dots, slashes and dashes
+const registration = z.string().trim().regex(/^[A-Za-z0-9][A-Za-z0-9 ./-]{2,49}$/, 'Use letters, digits, spaces, dots, slashes and dashes');
+
 const contact = z.strictObject({
   email: z.email().max(200),
   phoneLocal: phone,
@@ -13,8 +16,10 @@ const contact = z.strictObject({
   facebook: httpUrlSchema,
   instagram: httpUrlSchema,
   privacy: httpUrlSchema,
-  // The trade license number shown in the footer. Optional, and empty hides it.
-  tradeLicense: z.union([z.string().trim().regex(/^[A-Za-z0-9][A-Za-z0-9 ./-]{2,49}$/, 'Use letters, digits, spaces, dots, slashes and dashes'), z.literal('')]).optional(),
+  // Registration numbers shown in the footer: the trade license and the Digital Business ID (DBID). Optional, and empty
+  // hides them.
+  tradeLicense: z.union([registration, z.literal('')]).optional(),
+  dbid: z.union([registration, z.literal('')]).optional(),
 });
 
 const images = z.strictObject({

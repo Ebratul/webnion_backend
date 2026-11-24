@@ -424,12 +424,15 @@ describe('site settings', () => {
     await prisma.siteSetting.deleteMany({ where: { key: { in: ['navigation', 'options'] } } });
   });
 
-  it('saves the trade license number and the language each page opens in', async () => {
+  it('saves the trade license and DBID numbers and the language each page opens in', async () => {
     const token = `Bearer ${await loginAs()}`;
     await request(app).patch(`${API}/site-settings`).set('Authorization', token).send({ contact: { ...contact, tradeLicense: '20266916394000061' } }).expect(200);
     expect((await request(app).get(`${API}/site-settings`).expect(200)).body.data.contact.tradeLicense).toBe('20266916394000061');
     await request(app).patch(`${API}/site-settings`).set('Authorization', token).send({ contact: { ...contact, tradeLicense: '' } }).expect(200);
     await request(app).patch(`${API}/site-settings`).set('Authorization', token).send({ contact: { ...contact, tradeLicense: '<script>' } }).expect(400);
+    await request(app).patch(`${API}/site-settings`).set('Authorization', token).send({ contact: { ...contact, dbid: 'DBID-2026/0042' } }).expect(200);
+    expect((await request(app).get(`${API}/site-settings`).expect(200)).body.data.contact.dbid).toBe('DBID-2026/0042');
+    await request(app).patch(`${API}/site-settings`).set('Authorization', token).send({ contact: { ...contact, dbid: 'x"><img>' } }).expect(400);
 
     const languages = { home: 'both', portfolio: 'en', pricing: 'bn-only', 'page:privacy-policy': 'en-only' };
     await request(app).patch(`${API}/site-settings`).set('Authorization', token).send({ languages }).expect(200);
