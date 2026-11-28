@@ -396,6 +396,8 @@ model Page {
   content   Json
   // Linked in the footer's bottom line, like Privacy Policy and Terms
   inFooter  Boolean  @default(true)
+  // Linked in the header menu, after the menu's own links
+  inHeader  Boolean  @default(false)
   sortOrder Int      @default(0)
   isActive  Boolean  @default(true)
   createdAt DateTime @default(now())

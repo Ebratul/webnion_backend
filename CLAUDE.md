@@ -77,7 +77,7 @@ src/app/utils        catchAsync, sendResponse, content factories, validators
   CRON_SECRET) stay in the environment.
 - Pages (`module/page`, `/pages`): custom pages such as Privacy Policy, shown by the website at `/<locale>/<slug>`. Slugs the
   website uses itself (`RESERVED_PAGE_SLUGS`, such as `insights` or `contact`) are refused. `inFooter` puts a page in the
-  footer's bottom line. Pages are in the AI index as type `page`.
+  footer's bottom line, `inHeader` in the header menu. Pages are in the AI index as type `page`.
 - Blog posts have an optional `category` `{ en, bn }` for the Insights page; AI Studio's write step takes `category` and reuses
   the Bangla name of a category already in use. The website calls the blog Insights, so AI index links are `/insights/<slug>`.
 - Uploaded files go to `UPLOAD_DIR` and are served at `/uploads`. The file type comes from its first bytes, never the name.

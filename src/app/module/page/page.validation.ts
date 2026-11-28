@@ -19,6 +19,7 @@ const createPage = z.strictObject({
   summary: optionalLocalized(400).nullable().optional(),
   content: localizedContentSchema,
   inFooter: z.boolean().optional(),
+  inHeader: z.boolean().optional(),
   ...sortFields,
 });
 

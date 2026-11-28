@@ -18,6 +18,7 @@ const toPublic = (row: PageRow, locale: Locale): PublicPage => ({
   title: pickText(row.title, locale),
   summary: pickText(row.summary, locale),
   inFooter: row.inFooter,
+  inHeader: row.inHeader,
   updatedAt: row.updatedAt,
 });
 

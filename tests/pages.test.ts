@@ -40,8 +40,16 @@ describe('custom pages', () => {
     expect(bn.body.data.content).toHaveLength(2);
 
     const list = await request(app).get(`${API}/pages?locale=en`).expect(200);
-    expect(list.body.data).toEqual([expect.objectContaining({ slug: 'privacy-policy', title: 'Privacy Policy', inFooter: true })]);
+    expect(list.body.data).toEqual([expect.objectContaining({ slug: 'privacy-policy', title: 'Privacy Policy', inFooter: true, inHeader: false })]);
     expect(list.body.data[0].content).toBeUndefined();
+  });
+
+  it('puts a page in the header menu when asked', async () => {
+    const [row] = (await request(app).get(`${API}/pages/all`).set('Authorization', token).expect(200)).body.data;
+    await request(app).patch(`${API}/pages/${row.id}`).set('Authorization', token).send({ inHeader: true }).expect(200);
+    expect((await request(app).get(`${API}/pages?locale=en`).expect(200)).body.data[0]).toMatchObject({ inHeader: true, inFooter: true });
+    await request(app).patch(`${API}/pages/${row.id}`).set('Authorization', token).send({ inHeader: 'yes' }).expect(400);
+    await request(app).patch(`${API}/pages/${row.id}`).set('Authorization', token).send({ inHeader: false }).expect(200);
   });
 
   it('hides a page that is turned off', async () => {

@@ -6,6 +6,7 @@ export interface PublicPage {
   title: string;
   summary: string;
   inFooter: boolean;
+  inHeader: boolean;
   updatedAt: Date;
 }
 
