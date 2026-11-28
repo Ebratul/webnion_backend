@@ -35,8 +35,8 @@ describe('custom pages', () => {
     expect(created.body.data.title).toEqual({ en: 'Privacy Policy', bn: 'গোপনীয়তা নীতি' });
 
     const bn = await request(app).get(`${API}/pages/privacy-policy?locale=bn`).expect(200);
-    // Bangla title, and English content until the Bangla version is written
-    expect(bn.body.data).toMatchObject({ slug: 'privacy-policy', title: 'গোপনীয়তা নীতি', summary: 'How we handle your information.', contentLocale: 'en' });
+    // Saved without a language, it is an English page: asked for in Bangla, it still answers in English
+    expect(bn.body.data).toMatchObject({ slug: 'privacy-policy', language: 'en', title: 'Privacy Policy', summary: 'How we handle your information.', contentLocale: 'en' });
     expect(bn.body.data.content).toHaveLength(2);
 
     const list = await request(app).get(`${API}/pages?locale=en`).expect(200);
@@ -50,6 +50,25 @@ describe('custom pages', () => {
     expect((await request(app).get(`${API}/pages?locale=en`).expect(200)).body.data[0]).toMatchObject({ inHeader: true, inFooter: true });
     await request(app).patch(`${API}/pages/${row.id}`).set('Authorization', token).send({ inHeader: 'yes' }).expect(400);
     await request(app).patch(`${API}/pages/${row.id}`).set('Authorization', token).send({ inHeader: false }).expect(200);
+  });
+
+  it('takes a page in English only or Bangla only, and needs both languages for a page in both', async () => {
+    const bangla = { slug: 'shorto', language: 'bn', title: { en: '', bn: 'শর্তাবলি' }, content: { bn: [{ type: 'paragraph', text: 'বাংলা লেখা' }] } };
+    const created = await request(app).post(`${API}/pages`).set('Authorization', token).send(bangla).expect(201);
+    // Asked for in English, a Bangla page still answers in Bangla
+    const en = await request(app).get(`${API}/pages/shorto?locale=en`).expect(200);
+    expect(en.body.data).toMatchObject({ language: 'bn', title: 'শর্তাবলি', contentLocale: 'bn' });
+    expect(en.body.data.content[0].text).toBe('বাংলা লেখা');
+
+    await request(app).post(`${API}/pages`).set('Authorization', token).send({ ...bangla, slug: 'shorto-2', title: { en: '', bn: '' } }).expect(400);
+    await request(app).post(`${API}/pages`).set('Authorization', token).send({ ...bangla, slug: 'shorto-3', language: 'both' }).expect(400);
+    // Switching it to both needs the English too, checked against what is stored
+    await request(app).patch(`${API}/pages/${created.body.data.id}`).set('Authorization', token).send({ language: 'both' }).expect(400);
+    await request(app).patch(`${API}/pages/${created.body.data.id}`).set('Authorization', token)
+      .send({ language: 'both', title: { en: 'Terms', bn: 'শর্তাবলি' }, content: { en: [{ type: 'paragraph', text: 'English text' }], bn: [{ type: 'paragraph', text: 'বাংলা লেখা' }] } })
+      .expect(200);
+    expect((await request(app).get(`${API}/pages/shorto?locale=en`).expect(200)).body.data).toMatchObject({ language: 'both', title: 'Terms', contentLocale: 'en' });
+    await request(app).delete(`${API}/pages/${created.body.data.id}`).set('Authorization', token).expect(200);
   });
 
   it('hides a page that is turned off', async () => {

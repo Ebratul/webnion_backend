@@ -137,7 +137,11 @@ const build = async (): Promise<AiDocument[]> => {
     ...rowsToDocuments('team', rows(team), (_row, locale) => `/${locale}/team`),
     // The blog is called Insights on the website
     ...rowsToDocuments('blog', rows(posts), (row, locale) => `/${locale}/insights/${row.slug}`),
-    ...rowsToDocuments('page', rows(pages), (row, locale) => `/${locale}/${row.slug}`),
+    // A page written in one language is only in the index in that language
+    ...rowsToDocuments('page', rows(pages), (row, locale) => `/${locale}/${row.slug}`).filter((document) => {
+      const language = pages.find((page) => page.id === document.id)?.language;
+      return !language || language === 'both' || language === document.locale;
+    }),
     ...technologyDocs,
     ...contact,
     ...siteText,

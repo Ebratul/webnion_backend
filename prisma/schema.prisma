@@ -390,6 +390,8 @@ model BlogPost {
 model Page {
   id        String   @id @default(uuid())
   slug      String   @unique
+  // 'en' or 'bn' for a page written in one language, 'both' for one in both with the language button
+  language  String   @default("en") @db.VarChar(4)
   title     Json
   // A sentence under the title, also the description search engines show
   summary   Json?
