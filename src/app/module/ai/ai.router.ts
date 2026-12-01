@@ -290,6 +290,17 @@ AiRouter.delete(
   }),
 );
 
+// Post now: the next ticked topic is written and published at once
+AiRouter.post(
+  '/autopost/run',
+  team,
+  catchAsync(async (req, res) => {
+    const { topic } = await AutoPost.postNow();
+    await ActivityLogService.record({ ...actor(req), action: 'UPDATE', resource: 'autopost', summary: `Started an Auto Posting post now: "${topic}"` });
+    sendResponse(res, 202, 'Writing the post now', await AutoPost.overview());
+  }),
+);
+
 // For hosts without a long-running process (Vercel): call every few minutes with the CRON_SECRET. On a server of its own the
 // API checks by itself every minute (AutoPost.startTimer).
 AiRouter.get(

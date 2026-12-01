@@ -174,6 +174,19 @@ const runTopic = async (topic: { id: string; topic: string; category: Prisma.Jso
 
 let ticking = false;
 
+// The first ticked topic still waiting, claimed with a conditional update so two callers never write it twice
+const claimNext = async (now: Date) => {
+  const next = await prisma.blogTopic.findFirst({ where: { selected: true, status: 'waiting' }, orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }] });
+  if (!next) return null;
+  const claimed = await prisma.blogTopic.updateMany({ where: { id: next.id, status: 'waiting' }, data: { status: 'running', startedAt: now, error: null } });
+  return claimed.count ? next : null;
+};
+
+const writerReady = async () => {
+  const ai = await AiSettings.load();
+  return ai.features.blogWriter && slotReady(ai, 'writing');
+};
+
 // Called every minute. Returns what it did, for the cron endpoint and the tests.
 // wait: finish the post before returning, for the cron endpoint on hosts that stop the process once it answers
 const tick = async (now = new Date(), wait = false): Promise<'off' | 'not-due' | 'busy' | 'not-ready' | 'no-topics' | 'started'> => {
@@ -191,22 +204,42 @@ const tick = async (now = new Date(), wait = false): Promise<'off' | 'not-due' |
     if (settings.nextRunAt && new Date(settings.nextRunAt) > now) return 'not-due';
     if (await prisma.blogTopic.count({ where: { status: 'running' } })) return 'busy';
 
-    const ai = await AiSettings.load();
-    if (!ai.features.blogWriter || !slotReady(ai, 'writing')) {
+    if (!(await writerReady())) {
       await saveSettings({ lastError: 'The blog writer is off or has no writing model. Set it up in AI Settings.' });
       return 'not-ready';
     }
 
-    const next = await prisma.blogTopic.findFirst({ where: { selected: true, status: 'waiting' }, orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }] });
-    if (!next) return 'no-topics';
-    const claimed = await prisma.blogTopic.updateMany({ where: { id: next.id, status: 'waiting' }, data: { status: 'running', startedAt: now, error: null } });
-    if (claimed.count === 0) return 'busy';
+    if (!(await prisma.blogTopic.count({ where: { selected: true, status: 'waiting' } }))) return 'no-topics';
+    const next = await claimNext(now);
+    if (!next) return 'busy';
 
     await saveSettings({ lastRunAt: now.toISOString(), nextRunAt: new Date(now.getTime() + hours(settings.intervalHours)).toISOString() });
     // The post takes minutes; on a server of its own the tick returns at once and the work carries on
     if (wait) await runTopic(next, settings);
     else void runTopic(next, settings);
     return 'started';
+  } finally {
+    ticking = false;
+  }
+};
+
+// The admin's Post now: writes the next ticked topic at once, whether the schedule is on or off. With the schedule on,
+// the next scheduled post moves to an interval after this one, so two posts never come minutes apart.
+const postNow = async (now = new Date()) => {
+  if (ticking) throw new AppError(409, 'Auto Posting is checking the list right now. Try again in a few seconds.');
+  ticking = true;
+  try {
+    if (await prisma.blogTopic.count({ where: { status: 'running' } })) throw new AppError(409, 'A post is being written right now. Wait for it to finish.');
+    if (!(await writerReady())) throw new AppError(400, 'The blog writer is off or has no writing model. Set it up in AI Settings.');
+    const next = await claimNext(now);
+    if (!next) throw new AppError(400, 'No ticked topic is waiting. Tick or add a topic first.');
+
+    const settings = await loadSettings();
+    await saveSettings({ lastRunAt: now.toISOString(), lastError: null, ...(settings.enabled ? { nextRunAt: new Date(now.getTime() + hours(settings.intervalHours)).toISOString() } : {}) });
+    // On Vercel the function stops once it answers, so the post is finished first; a server of its own answers at once
+    if (process.env.VERCEL) await runTopic(next, settings);
+    else void runTopic(next, settings);
+    return { topic: next.topic };
   } finally {
     ticking = false;
   }
@@ -223,4 +256,4 @@ const startTimer = () => {
   timer.unref();
 };
 
-export const AutoPost = { overview, updateSettings, addTopics, updateTopic, selectTopics, removeTopic, reorderTopics, tick, startTimer, loadSettings };
+export const AutoPost = { overview, updateSettings, addTopics, updateTopic, selectTopics, removeTopic, reorderTopics, tick, postNow, startTimer, loadSettings };

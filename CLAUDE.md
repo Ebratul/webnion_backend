@@ -70,7 +70,8 @@ src/app/utils        catchAsync, sendResponse, content factories, validators
   waiting topic when a post is due, claims it with a conditional update, and runs outline, article, pictures, Bangla and
   publish; the next post is due an interval after this one started. A failed picture is left out; any other failure keeps the
   draft and marks the topic failed, except the daily limit, which puts it back in the queue. A topic still running after 45
-  minutes (a restart) is failed. Hosts without a long-running process call `GET /ai/autopost/cron` with `CRON_SECRET`, which
+  minutes (a restart) is failed. Post now (`POST /ai/autopost/run`, `postNow`) writes the next ticked topic at once, with the
+  schedule on or off; with it on, the next post moves to an interval after this one. Hosts without a long-running process call `GET /ai/autopost/cron` with `CRON_SECRET`, which
   waits for the post.
 - Blog (`module/blog-post`): drafts are hidden; publishing sets `publishedAt`, and a future date schedules the post.
   Bangla fields are optional and fall back to English. AI Studio saves drafts with `aiGenerated` and the picture plan in

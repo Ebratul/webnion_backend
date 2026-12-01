@@ -101,6 +101,20 @@ describe('Auto Posting', () => {
     const retried = await request(app).patch(`${API}/ai/autopost/topics/${topic!.id}`).set('Authorization', token).send({ status: 'waiting' }).expect(200);
     expect(retried.body.data).toMatchObject({ status: 'waiting', error: null });
   });
+
+  it('Post now says why it cannot start, and never starts a second post while one is written', async () => {
+    await request(app).post(`${API}/ai/autopost/run`).expect(401);
+    // No writing model in AI Settings
+    await AutoPost.addTopics([{ topic: 'Post now topic' }]);
+    const notReady = await request(app).post(`${API}/ai/autopost/run`).set('Authorization', token).expect(400);
+    expect(notReady.body.message).toMatch(/AI Settings/);
+
+    // A post still being written
+    const [topic] = await prisma.blogTopic.findMany();
+    await prisma.blogTopic.update({ where: { id: topic!.id }, data: { status: 'running', startedAt: new Date() } });
+    await request(app).post(`${API}/ai/autopost/run`).set('Authorization', token).expect(409);
+    expect((await prisma.blogTopic.findUniqueOrThrow({ where: { id: topic!.id } })).status).toBe('running');
+  });
 });
 
 describe('People in blog pictures', () => {
