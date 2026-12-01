@@ -59,6 +59,19 @@ src/app/utils        catchAsync, sendResponse, content factories, validators
   Chat proposes inquiries; the visitor sends them through `POST /inquiries` with `source: 'chat'`. Usage per day is in
   `ai_usage`. Content changes update the search index in the background (`middleware/aiIndexSync.ts`), and Vercel Cron
   runs `GET /ai/index/cron` nightly with `CRON_SECRET`. Without Pinecone the assistant searches the records by keyword.
+- AI Studio's steps are plain functions in `ai.studio.ts` (`makeOutline`, `writeDraft`, `makePicture`, `translatePost`); the
+  routes stream their progress, and Auto Posting calls them directly. Each picture is about one person, dealt from a shuffled
+  deck of five men and five women kept in the `pictureDeck` settings row (`ai.people.ts`), so they appear equally often in a
+  random order. The cover gets a headline set on it by the AI service (`overlay` on `/v1/images`, in the brand colour).
+  Without a chosen category the writer picks one in use or names a new one (`categories` sent to the agent).
+- Auto Posting (`ai.autopost.ts`, `/ai/autopost`, the team): topics in `blog_topics` (ticked = `selected`, status waiting,
+  running, done or failed) and the schedule in the `autoPost` settings row (on/off, hours apart, length, pictures, next run).
+  A tick every minute (`AutoPost.startTimer`, started in `server.ts`, not on Vercel or in tests) takes the first ticked
+  waiting topic when a post is due, claims it with a conditional update, and runs outline, article, pictures, Bangla and
+  publish; the next post is due an interval after this one started. A failed picture is left out; any other failure keeps the
+  draft and marks the topic failed, except the daily limit, which puts it back in the queue. A topic still running after 45
+  minutes (a restart) is failed. Hosts without a long-running process call `GET /ai/autopost/cron` with `CRON_SECRET`, which
+  waits for the post.
 - Blog (`module/blog-post`): drafts are hidden; publishing sets `publishedAt`, and a future date schedules the post.
   Bangla fields are optional and fall back to English. AI Studio saves drafts with `aiGenerated` and the picture plan in
   `aiMeta`; pictures and the Bangla version are separate requests to stay inside Vercel's five minutes.

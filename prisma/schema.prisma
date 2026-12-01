@@ -408,3 +408,27 @@ model Page {
   @@index([isActive, sortOrder])
   @@map("pages")
 }
+
+// Topics for Auto Posting (module/ai/ai.autopost.ts). The admin writes a list of topics, ticks the ones to post, and the
+// scheduler writes, illustrates, translates and publishes one every few hours, in order, until the ticked ones run out.
+model BlogTopic {
+  id        String    @id @default(uuid())
+  topic     String    @db.VarChar(300)
+  // { en, bn } chosen by the admin; without one the writer picks a category in use or names a new one
+  category  Json?
+  // Ticked for the schedule
+  selected  Boolean   @default(false)
+  // waiting, running, done or failed
+  status    String    @default("waiting") @db.VarChar(10)
+  // The post written for it, published when done, or the draft left behind when a later step failed
+  postId    String?
+  error     String?   @db.VarChar(500)
+  startedAt DateTime?
+  doneAt    DateTime?
+  sortOrder Int       @default(0)
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  @@index([selected, status, sortOrder])
+  @@map("blog_topics")
+}

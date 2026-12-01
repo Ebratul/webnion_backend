@@ -17,7 +17,8 @@ import { retrievalConfig } from './ai.payload.js';
 import { AiSettings, checkProvider, readKey, slotReady } from './ai.settings.js';
 import { AiStudio } from './ai.studio.js';
 import { AiUsage } from './ai.usage.js';
-import { AiValidation, writeSchema, type ModelSlot } from './ai.validation.js';
+import { AiValidation, AutoPostValidation, writeSchema, type ModelSlot } from './ai.validation.js';
+import { AutoPost } from './ai.autopost.js';
 
 export const AiRouter = Router();
 
@@ -218,3 +219,83 @@ AiRouter.post(
   }),
 );
 AiRouter.post('/studio/posts/:id/translate', team, studioLimiter, validateRequest({ params: AiValidation.postParam }), catchAsync((req, res) => AiStudio.translate(req, res)));
+
+// Auto Posting: topics the scheduler writes and publishes one at a time, some hours apart (ai.autopost.ts)
+
+AiRouter.get(
+  '/autopost',
+  team,
+  catchAsync(async (_req, res) => {
+    sendResponse(res, 200, 'Auto Posting', await AutoPost.overview());
+  }),
+);
+
+AiRouter.patch(
+  '/autopost/settings',
+  team,
+  validateRequest({ body: AutoPostValidation.settings }),
+  catchAsync(async (req, res) => {
+    const settings = await AutoPost.updateSettings(req.body);
+    await ActivityLogService.record({ ...actor(req), action: 'UPDATE', resource: 'autopost', summary: settings.enabled ? `Auto Posting on, every ${settings.intervalHours} hour(s)` : 'Auto Posting off' });
+    sendResponse(res, 200, 'Auto Posting saved', settings);
+  }),
+);
+
+AiRouter.post(
+  '/autopost/topics',
+  team,
+  validateRequest({ body: AutoPostValidation.addTopics }),
+  catchAsync(async (req, res) => {
+    const { topics } = req.body as { topics: { topic: string }[] };
+    const list = await AutoPost.addTopics(req.body.topics);
+    await ActivityLogService.record({ ...actor(req), action: 'CREATE', resource: 'autopost', summary: `Added ${topics.length} Auto Posting topic(s)` });
+    sendResponse(res, 201, 'Topics added', list);
+  }),
+);
+
+AiRouter.post(
+  '/autopost/topics/select',
+  team,
+  validateRequest({ body: AutoPostValidation.selectTopics }),
+  catchAsync(async (req, res) => {
+    sendResponse(res, 200, 'Topics updated', await AutoPost.selectTopics(req.body.ids, req.body.selected));
+  }),
+);
+
+AiRouter.post(
+  '/autopost/topics/order',
+  team,
+  validateRequest({ body: AutoPostValidation.reorderTopics }),
+  catchAsync(async (req, res) => {
+    sendResponse(res, 200, 'Topics reordered', await AutoPost.reorderTopics(req.body.ids));
+  }),
+);
+
+AiRouter.patch(
+  '/autopost/topics/:id',
+  team,
+  validateRequest({ params: AutoPostValidation.topicParam, body: AutoPostValidation.updateTopic }),
+  catchAsync(async (req, res) => {
+    sendResponse(res, 200, 'Topic updated', await AutoPost.updateTopic(req.params.id as string, req.body));
+  }),
+);
+
+AiRouter.delete(
+  '/autopost/topics/:id',
+  team,
+  validateRequest({ params: AutoPostValidation.topicParam }),
+  catchAsync(async (req, res) => {
+    await AutoPost.removeTopic(req.params.id as string);
+    sendResponse(res, 200, 'Topic deleted');
+  }),
+);
+
+// For hosts without a long-running process (Vercel): call every few minutes with the CRON_SECRET. On a server of its own the
+// API checks by itself every minute (AutoPost.startTimer).
+AiRouter.get(
+  '/autopost/cron',
+  catchAsync(async (req, res) => {
+    if (!cronAllowed(req.get('authorization'))) throw new AppError(401, 'Not allowed');
+    sendResponse(res, 200, 'Auto Posting checked', { result: await AutoPost.tick(new Date(), true) });
+  }),
+);

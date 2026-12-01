@@ -139,8 +139,35 @@ export const writeSchema = z.strictObject({
   languages: z.array(z.enum(['en', 'bn'])).min(1).max(2).default(['en']),
   maxPictures: z.number().int().min(0).max(6).optional(),
   slug: slugSchema.optional(),
-  // Typed in AI Studio and saved on the draft as its Insights category
-  category: z.string().trim().max(60).optional(),
+  // Chosen in AI Studio and saved on the draft as its Insights category: a name used before, or a new one with its Bangla
+  // name. Left out, the writer picks one from the categories in use or names a new one.
+  category: z.union([z.string().trim().min(1).max(60), z.strictObject({ en: z.string().trim().min(1).max(60), bn: z.string().trim().max(60).default('') })]).optional(),
 });
 
 export type AiSettingsUpdate = z.infer<typeof AiValidation.update>;
+
+// Auto Posting (ai.autopost.ts)
+const topicCategory = z.strictObject({ en: z.string().trim().min(1).max(60), bn: z.string().trim().max(60).default('') }).nullable();
+const topicText = z.string().trim().min(3, 'Write the topic').max(300);
+
+export const AutoPostValidation = {
+  settings: z
+    .strictObject({
+      enabled: z.boolean(),
+      intervalHours: z.number().int().min(1, 'At least one hour').max(168, 'At most a week'),
+      length: z.enum(['short', 'medium', 'long']),
+      pictures: z.number().int().min(0).max(6),
+    })
+    .partial()
+    .refine((value) => Object.keys(value).length > 0, 'Nothing to update'),
+  addTopics: z.strictObject({
+    topics: z.array(z.strictObject({ topic: topicText, category: topicCategory.optional(), selected: z.boolean().optional() })).min(1).max(200),
+  }),
+  updateTopic: z
+    .strictObject({ topic: topicText, category: topicCategory, selected: z.boolean(), status: z.literal('waiting') })
+    .partial()
+    .refine((value) => Object.keys(value).length > 0, 'Nothing to update'),
+  selectTopics: z.strictObject({ ids: z.array(z.uuid()).min(1).max(500), selected: z.boolean() }),
+  reorderTopics: z.strictObject({ ids: z.array(z.uuid()).min(1).max(1000) }),
+  topicParam: z.object({ id: z.uuid() }),
+};

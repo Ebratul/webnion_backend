@@ -11,6 +11,8 @@ import { AiDocuments } from './ai.documents.js';
 import { langsmithConfig, modelConfig, pictureStyle, retrievalConfig, siteName } from './ai.payload.js';
 import { AiSettings, slotReady, type AiSettingsValue } from './ai.settings.js';
 import { AiUsage } from './ai.usage.js';
+import { dealPeople, type Person } from './ai.people.js';
+import { SiteSettingService } from '../site-setting/site-setting.service.js';
 
 type Localized = { en?: string; bn?: string };
 interface PlannedPicture {
@@ -19,6 +21,9 @@ interface PlannedPicture {
   alt: string;
   status: 'pending' | 'done' | 'failed';
   src?: string;
+  // Who the picture is about (ai.people.ts), and on the cover the headline set on it
+  person?: Person | null;
+  overlay?: { text: string; highlight: string };
 }
 interface AiMeta {
   topic: string;
@@ -27,6 +32,8 @@ interface AiMeta {
   pictures: PlannedPicture[];
   generatedBy?: string;
   generatedAt: string;
+  // 'schedule' for a post written by Auto Posting
+  source?: 'schedule';
 }
 
 interface Brief {
@@ -35,7 +42,17 @@ interface Brief {
 }
 const briefQuery = (brief: Brief) => [brief.topic, ...(brief.keywords ?? [])].join(' ');
 
-const actor = (req: Request) => ({ actorId: req.user!.id, actorName: req.user!.name, actorEmail: req.user!.email, ip: clientIp(req) });
+// Who an action is recorded under in the activity log: a team member, or the scheduler
+export interface Actor {
+  actorId?: string;
+  actorName: string;
+  actorEmail?: string;
+  ip?: string;
+}
+const actor = (req: Request): Actor => ({ actorId: req.user!.id, actorName: req.user!.name, actorEmail: req.user!.email, ip: clientIp(req) });
+
+type Progress = (message: string) => void;
+const quiet: Progress = () => undefined;
 
 const requireWriter = (value: AiSettingsValue) => {
   if (!value.features.blogWriter) throw new AppError(403, 'The blog writer is turned off in AI Settings');
@@ -51,7 +68,7 @@ const openStream = (res: Response) => {
   return (event: Record<string, unknown>) => res.write(`data: ${JSON.stringify(event)}\n\n`);
 };
 
-const outline = async (body: Record<string, unknown>) => {
+export const makeOutline = async (body: { brief: unknown }) => {
   const value = await AiSettings.load();
   requireWriter(value);
   try {
@@ -69,26 +86,50 @@ const outline = async (body: Record<string, unknown>) => {
 };
 
 // A category used before keeps its Bangla name, so posts written with AI group with the others on the Bangla site
-const categoryNames = async (english: string) => {
+export type CategoryInput = string | { en: string; bn?: string };
+const categoryNames = async (input: CategoryInput) => {
+  const english = (typeof input === 'string' ? input : input.en).trim();
+  const bangla = typeof input === 'string' ? '' : (input.bn ?? '').trim();
   const posts = await prisma.blogPost.findMany({ select: { category: true } });
   const match = posts.map((post) => post.category as { en?: string; bn?: string } | null).find((value) => value?.en?.toLowerCase() === english.toLowerCase());
-  return { en: match?.en ?? english, bn: match?.bn ?? '' };
+  return { en: match?.en ?? english, bn: bangla || match?.bn || '' };
 };
 
+// The category names already in use, offered to the writer so it reuses one before inventing another
+const usedCategories = async () => {
+  const posts = await prisma.blogPost.findMany({ select: { category: true } });
+  return [...new Set(posts.map((post) => (post.category as { en?: string } | null)?.en?.trim()).filter((name): name is string => Boolean(name)))].slice(0, 40);
+};
+
+export interface DraftInput {
+  brief: { topic: string; keywords?: string[] } & Record<string, unknown>;
+  outline: { title: string } & Record<string, unknown>;
+  languages: string[];
+  maxPictures?: number;
+  // Chosen by the admin; without one the writer picks from the categories in use, or names a new one
+  category?: CategoryInput;
+  author: string;
+  actor: Actor;
+  signal?: AbortSignal;
+  // Noted on the draft, for a post written by the scheduler
+  source?: 'studio' | 'schedule';
+}
+
+export interface Draft {
+  id: string;
+  slug: string;
+  title: string;
+  pictures: number;
+}
+
 // Step 2: writes the article and saves it as a draft. Pictures and the Bangla version follow in their own requests.
-const write = async (req: Request, res: Response) => {
+export const writeDraft = async (input: DraftInput, onProgress: Progress = quiet): Promise<Draft> => {
   const value = await AiSettings.load();
   requireWriter(value);
   if ((await AiUsage.countToday('write')) >= value.limits.blogsPerDay) throw new AppError(429, `Today's limit of ${value.limits.blogsPerDay} blog drafts is reached. Raise it in AI Settings or try tomorrow.`);
 
-  const { brief, outline: plan, languages, maxPictures, category } = req.body as { brief: { topic: string }; outline: { title: string }; languages: string[]; maxPictures?: number; category?: string };
+  const { brief, outline: plan, languages, maxPictures, category } = input;
   const pictures = value.features.pictures && slotReady(value, 'image') ? Math.min(maxPictures ?? value.limits.picturesPerBlog, value.limits.picturesPerBlog) : 0;
-  const send = openStream(res);
-  const abort = new AbortController();
-  res.on('close', () => {
-    if (!res.writableEnded) abort.abort();
-  });
-
   try {
     const response = await agentFetch(
       '/v1/blog/write',
@@ -96,28 +137,32 @@ const write = async (req: Request, res: Response) => {
         brief,
         outline: plan,
         writing_model: modelConfig(value, 'writing'),
-        retrieval: await retrievalConfig(value, () => AiDocuments.forQuery(`${briefQuery(brief as Brief)} ${plan.title}`)),
+        retrieval: await retrievalConfig(value, () => AiDocuments.forQuery(`${briefQuery(brief)} ${plan.title}`)),
         site_name: await siteName(),
         languages,
         max_pictures: pictures,
         picture_style: await pictureStyle(value),
+        people: await dealPeople(pictures),
+        categories: category ? [] : await usedCategories(),
         langsmith: langsmithConfig(value),
       },
-      { timeoutMs: 295_000, signal: abort.signal },
+      { timeoutMs: 295_000, ...(input.signal ? { signal: input.signal } : {}) },
     );
     for await (const event of agentEvents(response)) {
-      if (event.type === 'progress') send({ type: 'progress', message: event.message });
+      if (event.type === 'progress') onProgress(String(event.message ?? ''));
       else if (event.type === 'error') throw new AgentError(502, String(event.message ?? 'The writer failed'), String(event.code ?? 'error'));
       else if (event.type === 'result') {
-        const post = event.post as { title: string; slug: string; excerpt: string; blocks: ContentBlock[]; seo_title: string; seo_description: string; tags: string[] };
+        const post = event.post as { title: string; slug: string; excerpt: string; blocks: ContentBlock[]; seo_title: string; seo_description: string; tags: string[]; category?: string };
         const meta: AiMeta = {
           topic: brief.topic,
           writingModel: `${value.models.writing.provider}/${value.models.writing.model}`,
           languages,
           pictures: ((event.pictures as Omit<PlannedPicture, 'status'>[]) ?? []).map((picture) => ({ ...picture, status: 'pending' })),
-          generatedBy: req.user!.name,
+          generatedBy: input.author,
           generatedAt: new Date().toISOString(),
+          ...(input.source === 'schedule' ? { source: 'schedule' } : {}),
         };
+        const chosen = category ?? (post.category?.trim() ? post.category.trim().slice(0, 60) : undefined);
         const saved = await prisma.blogPost.create({
           data: {
             slug: await BlogPostService.freeSlug(post.slug),
@@ -125,25 +170,44 @@ const write = async (req: Request, res: Response) => {
             excerpt: { en: post.excerpt, bn: '' },
             content: { en: post.blocks.length ? post.blocks : [{ type: 'paragraph', text: post.excerpt || post.title }] } as Prisma.InputJsonValue,
             tags: [...new Set(post.tags.map((tag) => tag.trim().toLowerCase()).filter(Boolean))].join(', ').slice(0, 400),
-            ...(category ? { category: await categoryNames(category) } : {}),
+            ...(chosen ? { category: await categoryNames(chosen) } : {}),
             seoTitle: { en: post.seo_title, bn: '' },
             seoDescription: { en: post.seo_description, bn: '' },
             status: 'DRAFT',
-            authorName: req.user!.name,
+            authorName: input.author,
             aiGenerated: true,
             aiMeta: meta as unknown as Prisma.InputJsonValue,
           },
         });
         await AiUsage.record('write');
-        await ActivityLogService.record({ ...actor(req), action: 'CREATE', resource: 'blog-posts', resourceId: saved.id, summary: `Wrote a blog draft with AI: "${post.title}"`, details: `Model: ${meta.writingModel}` });
-        send({ type: 'saved', id: saved.id, slug: saved.slug, title: post.title, pictures: meta.pictures.length, translate: languages.includes('bn') });
+        await ActivityLogService.record({ ...input.actor, action: 'CREATE', resource: 'blog-posts', resourceId: saved.id, summary: `Wrote a blog draft with AI: "${post.title}"`, details: `Model: ${meta.writingModel}` });
+        return { id: saved.id, slug: saved.slug, title: post.title, pictures: meta.pictures.length };
       }
     }
+    throw new AppError(502, 'The writer stopped without a result. Please try again.');
   } catch (error) {
-    if ((error as Error).name !== 'AbortError') {
-      await AiUsage.record('write', { error: true });
-      send({ type: 'error', message: error instanceof AppError ? error.message : 'The writer failed. Please try again.' });
-    }
+    if ((error as Error).name !== 'AbortError') await AiUsage.record('write', { error: true });
+    throw error;
+  }
+};
+
+const write = async (req: Request, res: Response) => {
+  const value = await AiSettings.load();
+  requireWriter(value);
+  const body = req.body as { brief: DraftInput['brief']; outline: DraftInput['outline']; languages: string[]; maxPictures?: number; category?: CategoryInput };
+  const send = openStream(res);
+  const abort = new AbortController();
+  res.on('close', () => {
+    if (!res.writableEnded) abort.abort();
+  });
+  try {
+    const draft = await writeDraft(
+      { ...body, author: req.user!.name, actor: actor(req), signal: abort.signal, source: 'studio' },
+      (message) => send({ type: 'progress', message }),
+    );
+    send({ type: 'saved', ...draft, translate: body.languages.includes('bn') });
+  } catch (error) {
+    if ((error as Error).name !== 'AbortError') send({ type: 'error', message: error instanceof AppError ? error.message : 'The writer failed. Please try again.' });
   }
   send({ type: 'done' });
   res.end();
@@ -167,21 +231,33 @@ const placePicture = (blocks: ContentBlock[], slot: number, image: ContentBlock 
   return [...blocks, image];
 };
 
-const picture = async (req: Request) => {
+// The cover's headline is set on it by the AI service, in the brand colour
+const coverOverlay = async (planned: PlannedPicture) => {
+  if (planned.slot !== 'cover' || !planned.overlay?.text) return undefined;
+  const settings = await SiteSettingService.get().catch(() => null);
+  const color = String(settings?.brand?.primaryColor ?? '#8224e3');
+  return { text: planned.overlay.text.slice(0, 90), highlight: (planned.overlay.highlight ?? '').slice(0, 45), site_name: await siteName(), brand_color: /^#[0-9a-f]{6}$/i.test(color) ? color : '#8224e3' };
+};
+
+export const makePicture = async (postId: string, index: number) => {
   const value = await AiSettings.load();
   if (!value.features.pictures) throw new AppError(403, 'Picture generation is turned off in AI Settings');
   if (!slotReady(value, 'image')) throw new AppError(400, 'Add the picture model and its key in AI Settings first');
   if ((await AiUsage.countToday('picture', 'pictures')) >= value.limits.picturesPerDay) throw new AppError(429, `Today's limit of ${value.limits.picturesPerDay} pictures is reached.`);
 
-  const post = await BlogPostService.getById(req.params.id as string);
+  const post = await BlogPostService.getById(postId);
   const meta = post.aiMeta as unknown as AiMeta | null;
-  const index = (req.body as { index: number }).index;
   const planned = meta?.pictures?.[index];
   if (!meta || !planned) throw new AppError(404, 'This picture is not in the plan');
 
   let stored: { path: string };
   try {
-    const result = await agentJson<{ data: string; mime: string }>('/v1/images', { image_model: modelConfig(value, 'image'), prompt: planned.prompt, aspect: 'landscape', langsmith: langsmithConfig(value) }, { timeoutMs: 280_000 });
+    const overlay = await coverOverlay(planned);
+    const result = await agentJson<{ data: string; mime: string }>(
+      '/v1/images',
+      { image_model: modelConfig(value, 'image'), prompt: planned.prompt, aspect: 'landscape', ...(overlay ? { overlay } : {}), langsmith: langsmithConfig(value) },
+      { timeoutMs: 280_000 },
+    );
     stored = await UploadService.storeBuffer(Buffer.from(result.data, 'base64'));
     await AiUsage.record('picture', { pictures: 1 });
   } catch (error) {
@@ -208,18 +284,15 @@ const picture = async (req: Request) => {
   return prisma.blogPost.update({ where: { id: post.id }, data });
 };
 
-const translate = async (req: Request, res: Response) => {
+const picture = (req: Request) => makePicture(req.params.id as string, (req.body as { index: number }).index);
+
+// Translates the post's English into Bangla and saves it on the post
+export const translatePost = async (postId: string, actorInfo: Actor, onProgress: Progress = quiet, signal?: AbortSignal) => {
   const value = await AiSettings.load();
   requireWriter(value);
-  const post = await BlogPostService.getById(req.params.id as string);
+  const post = await BlogPostService.getById(postId);
   const pick = (field: unknown) => (field as Localized | null)?.en ?? '';
   const content = post.content as { en: ContentBlock[] };
-  const send = openStream(res);
-  const abort = new AbortController();
-  res.on('close', () => {
-    if (!res.writableEnded) abort.abort();
-  });
-
   try {
     const response = await agentFetch(
       '/v1/blog/translate',
@@ -228,14 +301,16 @@ const translate = async (req: Request, res: Response) => {
         post: { title: pick(post.title), excerpt: pick(post.excerpt), blocks: content.en, seo_title: pick(post.seoTitle), seo_description: pick(post.seoDescription), tags: [] },
         langsmith: langsmithConfig(value),
       },
-      { timeoutMs: 295_000, signal: abort.signal },
+      { timeoutMs: 295_000, ...(signal ? { signal } : {}) },
     );
     for await (const event of agentEvents(response)) {
-      if (event.type === 'progress') send({ type: 'progress', message: event.message });
+      if (event.type === 'progress') onProgress(String(event.message ?? ''));
       else if (event.type === 'error') throw new AgentError(502, String(event.message ?? 'The translation failed'), String(event.code ?? 'error'));
       else if (event.type === 'result') {
         const result = event.post as { title: string; excerpt: string; blocks: ContentBlock[]; seo_title: string; seo_description: string };
         const withBangla = (field: unknown, bn: string) => ({ en: pick(field), bn });
+        // Pictures added since the English was read are kept in the Bangla version too
+        const latest = (await BlogPostService.getById(postId)).content as { en: ContentBlock[] };
         await prisma.blogPost.update({
           where: { id: post.id },
           data: {
@@ -243,22 +318,35 @@ const translate = async (req: Request, res: Response) => {
             excerpt: withBangla(post.excerpt, result.excerpt),
             seoTitle: withBangla(post.seoTitle, result.seo_title),
             seoDescription: withBangla(post.seoDescription, result.seo_description),
-            content: { en: content.en, bn: result.blocks } as Prisma.InputJsonValue,
+            content: { en: latest.en, bn: result.blocks } as Prisma.InputJsonValue,
           },
         });
         await AiUsage.record('translate');
-        await ActivityLogService.record({ ...actor(req), action: 'UPDATE', resource: 'blog-posts', resourceId: post.id, summary: `Translated "${pick(post.title)}" into Bangla with AI` });
-        send({ type: 'saved', id: post.id });
+        await ActivityLogService.record({ ...actorInfo, action: 'UPDATE', resource: 'blog-posts', resourceId: post.id, summary: `Translated "${pick(post.title)}" into Bangla with AI` });
+        return;
       }
     }
+    throw new AppError(502, 'The translation stopped without a result. Please try again.');
   } catch (error) {
-    if ((error as Error).name !== 'AbortError') {
-      await AiUsage.record('translate', { error: true });
-      send({ type: 'error', message: error instanceof AppError ? error.message : 'The translation failed. Please try again.' });
-    }
+    if ((error as Error).name !== 'AbortError') await AiUsage.record('translate', { error: true });
+    throw error;
+  }
+};
+
+const translate = async (req: Request, res: Response) => {
+  const send = openStream(res);
+  const abort = new AbortController();
+  res.on('close', () => {
+    if (!res.writableEnded) abort.abort();
+  });
+  try {
+    await translatePost(req.params.id as string, actor(req), (message) => send({ type: 'progress', message }), abort.signal);
+    send({ type: 'saved', id: req.params.id });
+  } catch (error) {
+    if ((error as Error).name !== 'AbortError') send({ type: 'error', message: error instanceof AppError ? error.message : 'The translation failed. Please try again.' });
   }
   send({ type: 'done' });
   res.end();
 };
 
-export const AiStudio = { outline, write, picture, translate };
+export const AiStudio = { outline: makeOutline, write, picture, translate };
