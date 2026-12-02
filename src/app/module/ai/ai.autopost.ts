@@ -3,6 +3,7 @@ import { config } from '../../config/index.js';
 import { prisma } from '../../lib/prisma.js';
 import { AppError } from '../../utils/AppError.js';
 import { ActivityLogService } from '../activity-log/activity-log.service.js';
+import { siteName } from './ai.payload.js';
 import { AiSettings, slotReady } from './ai.settings.js';
 import { makeOutline, makePicture, translatePost, writeDraft, type Actor } from './ai.studio.js';
 
@@ -143,7 +144,8 @@ const runTopic = async (topic: { id: string; topic: string; category: Prisma.Jso
     const brief = { topic: topic.topic, audience: '', tone: '', length: settings.length, keywords: [], notes: '' };
     const outline = (await makeOutline({ brief })) as { title: string } & Record<string, unknown>;
     const category = topic.category as { en: string; bn: string } | null;
-    const draft = await writeDraft({ brief, outline, languages: ['en', 'bn'], maxPictures: settings.pictures, ...(category?.en ? { category } : {}), author: SCHEDULER.actorName, actor: SCHEDULER, source: 'schedule' });
+    // The post is signed with the website's name; the activity log still says Auto Posting did it
+    const draft = await writeDraft({ brief, outline, languages: ['en', 'bn'], maxPictures: settings.pictures, ...(category?.en ? { category } : {}), author: await siteName(), actor: SCHEDULER, source: 'schedule' });
     postId = draft.id;
     await prisma.blogTopic.update({ where: { id: topic.id }, data: { postId } });
 

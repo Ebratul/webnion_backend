@@ -64,6 +64,10 @@ src/app/utils        catchAsync, sendResponse, content factories, validators
   deck of five men and five women kept in the `pictureDeck` settings row (`ai.people.ts`), so they appear equally often in a
   random order. The cover gets a headline set on it by the AI service (`overlay` on `/v1/images`, in the brand colour).
   Without a chosen category the writer picks one in use or names a new one (`categories` sent to the agent).
+  `replanPictures` (`POST /ai/studio/posts/:id/pictures/plan`) gives a post already written a new picture plan in today's art
+  direction from its title and sections (`/v1/blog/pictures` on the agent), takes out the old plan's pictures and any whose file
+  is gone, and the website then makes each with `/picture`. `postsMissingPictures` (`GET /ai/studio/pictures/missing`) lists
+  posts whose cover or pictures are missing from `UPLOAD_DIR`. Auto Posting signs its posts with the website's name.
 - Auto Posting (`ai.autopost.ts`, `/ai/autopost`, the team): topics in `blog_topics` (ticked = `selected`, status waiting,
   running, done or failed) and the schedule in the `autoPost` settings row (on/off, hours apart, length, pictures, next run).
   A tick every minute (`AutoPost.startTimer`, started in `server.ts`, not on Vercel or in tests) takes the first ticked

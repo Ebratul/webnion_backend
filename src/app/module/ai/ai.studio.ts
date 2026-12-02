@@ -1,5 +1,8 @@
+import { existsSync } from 'node:fs';
+import path from 'node:path';
 import type { Request, Response } from 'express';
 import type { Prisma } from '../../../generated/prisma/client.js';
+import { config } from '../../config/index.js';
 import type { ContentBlock } from '../../interfaces/index.js';
 import { agentEvents, agentFetch, agentJson, AgentError } from '../../lib/agent.js';
 import { prisma } from '../../lib/prisma.js';
@@ -284,6 +287,93 @@ export const makePicture = async (postId: string, index: number) => {
   return prisma.blogPost.update({ where: { id: post.id }, data });
 };
 
+// Whether a picture's file is gone from this server's uploads folder. Links elsewhere (Cloudinary, Vercel Blob) are trusted,
+// and on Vercel there is no folder to look in.
+const fileMissing = (src: string | null | undefined) => {
+  if (!src) return true;
+  if (!src.startsWith('/uploads/') || process.env.VERCEL) return false;
+  return !existsSync(path.join(config.uploadDir, path.basename(src)));
+};
+
+// Every post whose cover is missing or whose pictures' files are gone, so the admin can have them made again
+export const postsMissingPictures = async () => {
+  const posts = await prisma.blogPost.findMany({ select: { id: true, title: true, status: true, cover: true, content: true }, orderBy: { createdAt: 'desc' } });
+  return posts
+    .map((post) => {
+      const blocks = ((post.content as { en?: ContentBlock[] } | null)?.en ?? []).filter((block): block is ContentBlock & { type: 'image' } => block.type === 'image');
+      const missing = (fileMissing(post.cover) ? 1 : 0) + blocks.filter((block) => fileMissing(block.src)).length;
+      return { id: post.id, title: (post.title as Localized | null)?.en ?? '', status: post.status, missing };
+    })
+    .filter((post) => post.missing > 0);
+};
+
+// Each section's heading and how it begins, for the art director
+const sectionsOf = (blocks: ContentBlock[]) => {
+  const sections: { heading: string; excerpt: string }[] = [];
+  for (const block of blocks) {
+    if (block.type === 'heading' && block.text.trim()) sections.push({ heading: block.text.trim().slice(0, 200), excerpt: '' });
+    const last = sections[sections.length - 1];
+    if (!last || last.excerpt.length >= 320) continue;
+    if (block.type === 'paragraph') last.excerpt = `${last.excerpt} ${block.text}`.trim().slice(0, 320);
+    if (block.type === 'list') last.excerpt = `${last.excerpt} ${block.items.join('; ')}`.trim().slice(0, 320);
+  }
+  return sections.slice(0, 30);
+};
+
+// New pictures for a post already written: a new plan in today's art direction (one person each, men and women dealt
+// equally, the headline on the cover), replacing the old plan. The pictures written into the article by the old plan, and
+// any whose file is gone, are taken out; the new ones are then made one at a time with makePicture, which puts each in.
+export const replanPictures = async (postId: string, actorInfo: Actor) => {
+  const value = await AiSettings.load();
+  requireWriter(value);
+  if (!value.features.pictures) throw new AppError(403, 'Picture generation is turned off in AI Settings');
+  if (!slotReady(value, 'image')) throw new AppError(400, 'Add the picture model and its key in AI Settings first');
+
+  const post = await BlogPostService.getById(postId);
+  const meta = post.aiMeta as unknown as AiMeta | null;
+  const content = post.content as { en: ContentBlock[]; bn?: ContentBlock[] };
+  const title = (post.title as Localized | null)?.en ?? '';
+  if (title.trim().length < 3) throw new AppError(400, 'Give the post an English title first');
+
+  const sections = sectionsOf(content.en ?? []);
+  const inline = (content.en ?? []).filter((block) => block.type === 'image').length;
+  const wanted = meta?.pictures?.length || 1 + inline || 3;
+  const count = Math.max(1, Math.min(wanted, value.limits.picturesPerBlog || 1, sections.length + 1, 6));
+
+  const result = await agentJson<{ pictures: Omit<PlannedPicture, 'status'>[] }>(
+    '/v1/blog/pictures',
+    {
+      writing_model: modelConfig(value, 'writing'),
+      title: title.slice(0, 200),
+      angle: ((post.excerpt as Localized | null)?.en ?? '').slice(0, 400),
+      sections,
+      max_pictures: count,
+      picture_style: await pictureStyle(value),
+      people: await dealPeople(count),
+      langsmith: langsmithConfig(value),
+    },
+    { timeoutMs: 150_000 },
+  );
+  const pictures = (result.pictures ?? []).map((item) => ({ ...item, status: 'pending' as const }));
+  if (pictures.length === 0) throw new AppError(502, 'The AI could not plan pictures for this post. Please try again.');
+
+  const old = new Set((meta?.pictures ?? []).map((item) => item.src).filter(Boolean));
+  const keep = (blocks: ContentBlock[]) => blocks.filter((block) => block.type !== 'image' || (!old.has(block.src) && !fileMissing(block.src)));
+  const nextMeta: AiMeta = {
+    ...(meta ?? { topic: title, writingModel: `${value.models.writing.provider}/${value.models.writing.model}`, languages: content.bn?.length ? ['en', 'bn'] : ['en'], generatedAt: new Date().toISOString() }),
+    pictures,
+  };
+  await prisma.blogPost.update({
+    where: { id: post.id },
+    data: {
+      content: { en: keep(content.en ?? []), ...(content.bn?.length ? { bn: keep(content.bn) } : {}) } as Prisma.InputJsonValue,
+      aiMeta: nextMeta as unknown as Prisma.InputJsonValue,
+    },
+  });
+  await ActivityLogService.record({ ...actorInfo, action: 'UPDATE', resource: 'blog-posts', resourceId: post.id, summary: `Planned ${pictures.length} new picture(s) for "${title}" with AI` });
+  return { pictures: pictures.length };
+};
+
 const picture = (req: Request) => makePicture(req.params.id as string, (req.body as { index: number }).index);
 
 // Translates the post's English into Bangla and saves it on the post
@@ -349,4 +439,6 @@ const translate = async (req: Request, res: Response) => {
   res.end();
 };
 
-export const AiStudio = { outline: makeOutline, write, picture, translate };
+const replan = (req: Request) => replanPictures(req.params.id as string, actor(req));
+
+export const AiStudio = { outline: makeOutline, write, picture, translate, replan, missingPictures: postsMissingPictures };

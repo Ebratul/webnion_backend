@@ -133,3 +133,28 @@ describe('People in blog pictures', () => {
     expect(firsts.size).toBeGreaterThan(1);
   });
 });
+
+describe('Pictures made again', () => {
+  it('lists posts whose pictures are gone, and says what is missing before it can plan new ones', async () => {
+    const post = await prisma.blogPost.create({
+      data: {
+        slug: `missing-pictures-${Date.now()}`,
+        title: { en: 'A post whose pictures were lost' },
+        excerpt: { en: 'Excerpt' },
+        content: { en: [{ type: 'heading', text: 'One' }, { type: 'paragraph', text: 'Text' }, { type: 'image', src: '/uploads/gone-for-the-test.webp', alt: '' }] },
+        cover: '/uploads/also-gone-for-the-test.webp',
+      },
+    });
+    try {
+      await request(app).get(`${API}/ai/studio/pictures/missing`).expect(401);
+      const res = await request(app).get(`${API}/ai/studio/pictures/missing`).set('Authorization', token).expect(200);
+      expect(res.body.data.find((item: { id: string }) => item.id === post.id)).toMatchObject({ title: 'A post whose pictures were lost', missing: 2 });
+
+      // No writing model in AI Settings
+      const plan = await request(app).post(`${API}/ai/studio/posts/${post.id}/pictures/plan`).set('Authorization', token).expect(400);
+      expect(plan.body.message).toMatch(/AI Settings/);
+    } finally {
+      await prisma.blogPost.delete({ where: { id: post.id } });
+    }
+  });
+});

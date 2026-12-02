@@ -218,6 +218,24 @@ AiRouter.post(
     sendResponse(res, 200, 'Picture added', await AiStudio.picture(req));
   }),
 );
+// New pictures for a post already written: plans them; the website then makes each with /picture
+AiRouter.post(
+  '/studio/posts/:id/pictures/plan',
+  team,
+  studioLimiter,
+  validateRequest({ params: AiValidation.postParam }),
+  catchAsync(async (req, res) => {
+    sendResponse(res, 200, 'Pictures planned', await AiStudio.replan(req));
+  }),
+);
+// Posts whose cover or pictures are missing, such as files lost from the uploads folder
+AiRouter.get(
+  '/studio/pictures/missing',
+  team,
+  catchAsync(async (_req, res) => {
+    sendResponse(res, 200, 'Posts with missing pictures', await AiStudio.missingPictures());
+  }),
+);
 AiRouter.post('/studio/posts/:id/translate', team, studioLimiter, validateRequest({ params: AiValidation.postParam }), catchAsync((req, res) => AiStudio.translate(req, res)));
 
 // Auto Posting: topics the scheduler writes and publishes one at a time, some hours apart (ai.autopost.ts)
