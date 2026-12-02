@@ -63,6 +63,7 @@ src/app/utils        catchAsync, sendResponse, content factories, validators
   routes stream their progress, and Auto Posting calls them directly. Each picture is about one person, dealt from a shuffled
   deck of five men and five women kept in the `pictureDeck` settings row (`ai.people.ts`), so they appear equally often in a
   random order. The cover gets a headline set on it by the AI service (`overlay` on `/v1/images`, in the brand colour).
+  The default picture style (`pictureStyle`) names no light or colours: the AI service draws a different look for each post.
   Without a chosen category the writer picks one in use or names a new one (`categories` sent to the agent).
   `replanPictures` (`POST /ai/studio/posts/:id/pictures/plan`) gives a post already written a new picture plan in today's art
   direction from its title and sections (`/v1/blog/pictures` on the agent), takes out the old plan's pictures and any whose file
