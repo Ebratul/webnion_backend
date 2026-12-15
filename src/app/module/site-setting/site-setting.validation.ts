@@ -30,6 +30,7 @@ const images = z.strictObject({
   servicesClosingPreview: assetSchema,
   // The picture in the homepage's Problems card. Optional, so settings saved before it existed stay valid.
   problems: assetSchema.optional(),
+  inquiryBackground: assetSchema.optional(),
 });
 
 // Name, logos and colour. The colour must be a six-digit hex so it can go straight into the site's stylesheet.
@@ -56,7 +57,7 @@ export const SOCIAL_NETWORKS = ['facebook', 'instagram', 'linkedin', 'youtube', 
 
 // The header menu, the footer's link columns, social links and offices
 const navigation = z.strictObject({
-  header: z.array(link).max(12),
+  header: z.array(link.extend({ children: z.array(link).max(12).optional() })).max(12),
   headerButton: z.strictObject({ href: linkHref }),
   footerQuick: z.array(link).max(20),
   // The footer's Company column: brands and company pages. Optional, so menus saved before it stay valid.
