@@ -31,7 +31,7 @@ export interface AutoPostSettings {
 }
 
 const KEY = 'autoPost';
-const DEFAULTS: AutoPostSettings = { enabled: false, intervalHours: 2, length: 'medium', pictures: 3, nextRunAt: null, lastRunAt: null, lastError: null };
+const DEFAULTS: AutoPostSettings = { enabled: false, intervalHours: 2, length: 'short', pictures: 1, nextRunAt: null, lastRunAt: null, lastError: null };
 // A post normally takes a few minutes. One still "running" after this was cut short (the server restarted).
 const STUCK_AFTER_MS = 45 * 60 * 1000;
 const TICK_MS = 60 * 1000;
