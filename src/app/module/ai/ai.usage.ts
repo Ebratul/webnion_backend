@@ -3,7 +3,7 @@ import { config } from '../../config/index.js';
 import { prisma } from '../../lib/prisma.js';
 import type { AiSettingsValue } from './ai.settings.js';
 
-export type AiFeature = 'chat' | 'chat-admin' | 'outline' | 'write' | 'translate' | 'picture' | 'index' | 'test';
+export type AiFeature = 'chat' | 'chat-admin' | 'outline' | 'write' | 'translate' | 'picture' | 'picture-plan' | 'index' | 'test';
 
 // Usage is counted per UTC day
 export const today = () => new Date(new Date().toISOString().slice(0, 10));
@@ -52,8 +52,11 @@ const summary = async (days: number, settings: AiSettingsValue) => {
   };
   return rows.map((row) => {
     const price = priceFor(row.feature);
+    const isPicture = row.feature === 'picture';
+    const rateKnown = isPicture ? price.perPicture !== undefined && price.perPicture > 0 : price.inputPerMillion !== undefined && price.inputPerMillion > 0 && (row.feature === 'index' || (price.outputPerMillion !== undefined && price.outputPerMillion > 0));
+    const usageKnown = isPicture ? row.pictures > 0 : row.inputTokens + row.outputTokens > 0;
     const cost = (row.inputTokens / 1e6) * (price.inputPerMillion ?? 0) + (row.outputTokens / 1e6) * (price.outputPerMillion ?? 0) + row.pictures * (price.perPicture ?? 0);
-    return { day: row.day.toISOString().slice(0, 10), feature: row.feature, requests: row.requests, inputTokens: row.inputTokens, outputTokens: row.outputTokens, pictures: row.pictures, errors: row.errors, estimatedCost: Math.round(cost * 10_000) / 10_000 };
+    return { day: row.day.toISOString().slice(0, 10), feature: row.feature, requests: row.requests, inputTokens: row.inputTokens, outputTokens: row.outputTokens, pictures: row.pictures, errors: row.errors, estimatedCost: Math.round(cost * 1_000_000) / 1_000_000, costIncomplete: !rateKnown || !usageKnown };
   });
 };
 

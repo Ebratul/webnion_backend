@@ -71,16 +71,22 @@ const openStream = (res: Response) => {
   return (event: Record<string, unknown>) => res.write(`data: ${JSON.stringify(event)}\n\n`);
 };
 
+const usageTokens = (usage: unknown) => {
+  const data = usage as { inputTokens?: number; outputTokens?: number } | null | undefined;
+  const count = (value: unknown) => typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 ? value : 0;
+  return { inputTokens: count(data?.inputTokens), outputTokens: count(data?.outputTokens) };
+};
+
 export const makeOutline = async (body: { brief: unknown }) => {
   const value = await AiSettings.load();
   requireWriter(value);
   try {
-    const result = await agentJson<{ outline: unknown }>(
+    const result = await agentJson<{ outline: unknown; usage?: unknown }>(
       '/v1/blog/outline',
       { brief: body.brief, writing_model: modelConfig(value, 'writing'), retrieval: await retrievalConfig(value, () => AiDocuments.forQuery(briefQuery(body.brief as Brief))), site_name: await siteName(), langsmith: langsmithConfig(value) },
       { timeoutMs: 150_000 },
     );
-    await AiUsage.record('outline');
+    await AiUsage.record('outline', usageTokens(result.usage));
     return result.outline;
   } catch (error) {
     await AiUsage.record('outline', { error: true });
@@ -182,7 +188,7 @@ export const writeDraft = async (input: DraftInput, onProgress: Progress = quiet
             aiMeta: meta as unknown as Prisma.InputJsonValue,
           },
         });
-        await AiUsage.record('write');
+        await AiUsage.record('write', usageTokens(event.usage));
         await ActivityLogService.record({ ...input.actor, action: 'CREATE', resource: 'blog-posts', resourceId: saved.id, summary: `Wrote a blog draft with AI: "${post.title}"`, details: `Model: ${meta.writingModel}` });
         return { id: saved.id, slug: saved.slug, title: post.title, pictures: meta.pictures.length };
       }
@@ -340,7 +346,7 @@ export const replanPictures = async (postId: string, actorInfo: Actor) => {
   const wanted = meta?.pictures?.length || 1 + inline || 3;
   const count = Math.max(1, Math.min(wanted, value.limits.picturesPerBlog || 1, sections.length + 1, 6));
 
-  const result = await agentJson<{ pictures: Omit<PlannedPicture, 'status'>[] }>(
+  const result = await agentJson<{ pictures: Omit<PlannedPicture, 'status'>[]; usage?: unknown }>(
     '/v1/blog/pictures',
     {
       writing_model: modelConfig(value, 'writing'),
@@ -354,6 +360,7 @@ export const replanPictures = async (postId: string, actorInfo: Actor) => {
     },
     { timeoutMs: 150_000 },
   );
+  await AiUsage.record('picture-plan', usageTokens(result.usage));
   const pictures = (result.pictures ?? []).map((item) => ({ ...item, status: 'pending' as const }));
   if (pictures.length === 0) throw new AppError(502, 'The AI could not plan pictures for this post. Please try again.');
 
@@ -411,7 +418,7 @@ export const translatePost = async (postId: string, actorInfo: Actor, onProgress
             content: { en: latest.en, bn: result.blocks } as Prisma.InputJsonValue,
           },
         });
-        await AiUsage.record('translate');
+        await AiUsage.record('translate', usageTokens(event.usage));
         await ActivityLogService.record({ ...actorInfo, action: 'UPDATE', resource: 'blog-posts', resourceId: post.id, summary: `Translated "${pick(post.title)}" into Bangla with AI` });
         return;
       }
