@@ -1,11 +1,13 @@
 import { randomUUID } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
-import { open, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { link, mkdir, open, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import multer from 'multer';
 import { put } from '@vercel/blob';
 import { config } from '../../config/index.js';
+import { findMediaFile, localMediaPath, mediaFile } from '../../lib/mediaFiles.js';
+import { mediaReferences } from './media-audit.js';
 import { uploadToCloudinary } from '../../lib/cloudinary.js';
 import { IntegrationService, type MediaStorage } from '../integration/integration.service.js';
 import { AppError } from '../../utils/AppError.js';
@@ -107,4 +109,32 @@ const storeBuffer = async (data: Buffer) => {
   return store(tempPath);
 };
 
-export const UploadService = { store, storeBuffer };
+// Restore the exact path used by all existing records. Never overwrite or invent a filename.
+const restore = async (tempPath: string, requested: unknown) => {
+  try {
+    if (onVercel) throw new AppError(503, 'This server needs cloud storage; replace the missing media in its original record instead.');
+    const canonical = localMediaPath(requested);
+    if (!canonical || requested !== canonical) throw new AppError(400, 'Choose a missing upload from Media Health');
+    if (!(await mediaReferences()).some((record) => record.path === canonical)) throw new AppError(404, 'No website record uses this upload');
+    if (findMediaFile(config.mediaDirectories, canonical)) throw new AppError(409, 'This file already exists');
+    const type = detectType(await readHead(tempPath));
+    const extension = path.extname(canonical).slice(1).toLowerCase().replace('jpeg', 'jpg');
+    if (!type || type.extension !== extension) throw new AppError(400, `Select the original ${extension.toUpperCase()} file`);
+    const { size } = await stat(tempPath);
+    if (size === 0 || (type.kind === 'image' && size > MAX_IMAGE_SIZE)) throw new AppError(413, 'Images must be non-empty and at most 10 MB');
+    const destination = mediaFile(config.uploadDir, canonical)!;
+    await mkdir(path.dirname(destination), { recursive: true });
+    // A hard link on the same volume is atomic and fails if the destination exists.
+    try { await link(tempPath, destination); }
+    catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'EEXIST') throw new AppError(409, 'This file already exists');
+      throw error;
+    }
+    return { path: canonical, kind: type.kind };
+  } finally {
+    await rm(tempPath, { force: true });
+  }
+};
+
+export const UploadService = { store, storeBuffer, restore };
+

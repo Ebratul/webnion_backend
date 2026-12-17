@@ -17,7 +17,11 @@
     "db:migrate": "prisma migrate dev",
     "db:deploy": "prisma migrate deploy",
     "db:seed": "tsx prisma/seed.ts",
-    "media:migrate": "tsx scripts/migrate-uploads-to-cloudinary.ts"
+    "media:migrate": "tsx scripts/migrate-uploads-to-cloudinary.ts",
+    "media:audit": "tsx scripts/audit-media.ts",
+    "media:restore": "tsx scripts/restore-media.ts",
+    "media:test": "node --experimental-strip-types --test scripts/test-media-files.mjs",
+    "media:test-api": "tsc -p tsconfig.build.json && node --test scripts/test-media-api.mjs"
   },
   "dependencies": {
     "@prisma/adapter-mariadb": "^7.10.1",
@@ -57,3 +61,4 @@
     }
   }
 }
+

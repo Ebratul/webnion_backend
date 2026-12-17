@@ -1,5 +1,5 @@
 import dotenv from 'dotenv';
-import path from 'node:path';
+import { uploadDirectories } from '../lib/mediaFiles.js';
 import { z } from 'zod';
 
 dotenv.config({ quiet: true });
@@ -70,13 +70,17 @@ if (agentUrl && parsed.data.NODE_ENV === 'production' && !agentUrl.startsWith('h
   throw new Error('Invalid environment variables:\n  AGENT_URL must start with https:// in production, or be http://127.0.0.1 on the same server');
 }
 
+const mediaDirectories = uploadDirectories(parsed.data.UPLOAD_DIR, parsed.data.NODE_ENV === 'production', Boolean(process.env.VERCEL));
+
 export const config = {
   ...parsed.data,
   agent: agentUrl && parsed.data.AGENT_SHARED_SECRET ? { url: agentUrl, secret: parsed.data.AGENT_SHARED_SECRET } : null,
   allowFakeAi: parsed.data.AI_ALLOW_FAKE === '1' && parsed.data.NODE_ENV !== 'production',
   cloudinary: cloudName && apiKey && apiSecret ? { cloudName, apiKey, apiSecret, folder } : null,
-  uploadDir: path.resolve(parsed.data.UPLOAD_DIR),
+  uploadDir: mediaDirectories.primary,
+  mediaDirectories,
   corsOrigins: parsed.data.CORS_ORIGINS.split(',').map((origin) => origin.trim()).filter(Boolean),
   isProduction: parsed.data.NODE_ENV === 'production',
   isTest: parsed.data.NODE_ENV === 'test',
 };
+

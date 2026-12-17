@@ -59,7 +59,11 @@ npm run dev                   # http://localhost:5000
 | `npm run db:migrate` | Create and apply a migration during development |
 | `npm run db:deploy` | Apply migrations to a database |
 | `npm run db:seed` | Fill empty tables. Never overwrites edits |
-| `npm run media:migrate` | Move files from the uploads folder to Cloudinary |
+| `npm run media:migrate` | Move referenced local media to Cloudinary (preserves originals) |
+| `npm run media:audit` | Read-only report of missing original local files, including both languages |
+| `npm run media:restore -- /path/to/backup/uploads` | Preview recovery of missing original media; add `--apply` to copy |
+| `npm run media:test` | Run standalone media storage regression tests |
+| `npm run media:test-api` | Compile and test media audit/restore routes with database fixtures (generate Prisma client first) |
 
 ### Environment
 
@@ -122,6 +126,8 @@ Custom pages such as Privacy Policy use the content routes on `/pages` (`GET /pa
 | POST | `/inquiries/:id/block` | Staff | Block the sender and delete their messages |
 | GET, PUT | `/inquiries/spam-filter` | Staff | Spam rules and recently stopped messages |
 | POST | `/uploads` | Staff | Upload an image or a video |
+| GET | `/uploads/health` | Admin | List missing local originals and their references |
+| POST | `/uploads/restore?path=/uploads/…` | Admin | Restore one referenced original, without overwriting (multipart file) |
 
 ### Accounts and Settings
 
@@ -217,13 +223,37 @@ vercel deploy --prod
 ### Uploads and Backups on a Server
 
 Uploaded files live in the uploads folder when neither Cloudinary nor Vercel Blob is used. Keep it outside the app folder
-with an absolute `UPLOAD_DIR`, allow large bodies in Nginx (`client_max_body_size 300m;`), and back it up together with
+with an absolute persistent `UPLOAD_DIR`. On production Node hosts a relative setting defaults to
+`~/.webnion/uploads`, outside the release; surviving files from the old application folder are copied without overwriting.
+Confirm that the hosting account keeps this directory across deployment. Allow large bodies in Nginx (`client_max_body_size 300m;`), and back it up together with
 the database, which only stores paths to the files:
 
 ```bash
 rsync -avz user@your-server:/var/www/webnion/uploads/ ./backup/uploads/
 ssh user@your-server 'mysqldump --single-transaction webnion' > ./backup/webnion.sql
 ```
+
+### Diagnose and Recover Missing Photos
+
+In the admin panel, open **Email & Storage → Media Health → Check media**. The report lists missing local
+originals with the records that reference them. It includes images and videos, both language versions,
+brand and homepage settings, and AI articles and their picture plans. It does not check whether a remote
+Cloudinary or Blob link has been deleted; those must be checked in the storage provider.
+
+Use **Restore original** to upload the matching original file once, keeping every existing reference unchanged.
+If there is a server backup containing the old uploads directory, recover the files together at the terminal:
+
+```bash
+npm run media:audit
+npm run media:restore -- /absolute/path/to/backup/uploads
+npm run media:restore -- /absolute/path/to/backup/uploads --apply
+npm run media:audit
+```
+
+Do not seed the database or replace project images with unrelated pictures to fix this. If the original is
+missing from every backup, upload the correct image to its record again. An AI-generated image can also
+be remade manually if desired (this uses your AI account). The website cannot recreate an original
+photograph from its filename. On Vercel, re-upload to Cloudinary or Blob because its filesystem is temporary.
 
 ### Moving Uploads to Cloudinary
 
@@ -232,8 +262,9 @@ npm run media:migrate -- --dry-run   # list what would move
 npm run media:migrate                # move the files and update the database
 ```
 
-Local files are kept as a backup. A file that fails stays local and keeps working, and running the command again retries
-it.
+Cloudinary credentials can be set in Email & Storage or environment settings. Existing local files are kept
+as a backup. Missing files or failed uploads are reported and their saved links are kept. A concurrently edited
+record is never overwritten; run the audit and migration again after resolving the issue.
 
 ## Contributing
 

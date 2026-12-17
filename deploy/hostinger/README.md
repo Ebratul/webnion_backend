@@ -118,6 +118,9 @@ saves a backup of the server's database first, then replaces it and applies any 
 
 Pictures and videos uploaded before the move keep loading from where they are (Vercel Blob or Cloudinary). New uploads are
 stored in `/var/www/webnion/uploads` unless Cloudinary is set under **Settings → Email & Storage**.
+If the old site used local disk, copy its uploads directory as well as its database. Git does not contain these files.
+Use `npm run media:audit` from the backend folder or **Email & Storage → Media Health** to locate missing files,
+and use `npm run media:restore -- /path/to/backup/uploads --apply` to recover matching originals without overwriting existing files.
 
 ## 5. Finish in the Admin Panel
 
@@ -169,3 +172,4 @@ Hostinger's VPS snapshots (hPanel → VPS → Snapshots & Backups) are a good ex
 | Uploads fail with "413" | Nginx's `client_max_body_size` is 300 MB in `/etc/nginx/sites-available/webnion.conf` |
 | The chat assistant does not answer | `curl http://127.0.0.1:8000/health`, and AI Settings in the admin panel |
 | Saved AI keys say they cannot be read | `AI_SECRETS_KEY` differs from the one they were saved with |
+

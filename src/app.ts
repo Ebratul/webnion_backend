@@ -1,6 +1,7 @@
 import cors from 'cors';
 import express from 'express';
 import helmet from 'helmet';
+import { preserveLegacyUploads } from './app/lib/mediaFiles.js';
 import { config } from './app/config/index.js';
 import { activityTrail } from './app/middleware/activityTrail.js';
 import { aiIndexSync } from './app/middleware/aiIndexSync.js';
@@ -23,9 +24,20 @@ app.get('/health', (_req, res) => {
   res.json({ success: true, message: 'OK' });
 });
 
-app.use('/uploads', express.static(config.uploadDir, { dotfiles: 'ignore', index: false, maxAge: '30d', immutable: true }));
+// Only public media gets the cross-origin policy; API responses keep Helmet's defaults.
+// Copy older release-local media before the host can remove the previous release.
+if (!process.env.VERCEL) {
+  preserveLegacyUploads(config.mediaDirectories);
+  for (const directory of [config.uploadDir, ...config.mediaDirectories.legacy]) {
+    app.use(['/uploads', '/public/uploads'], express.static(directory, {
+      dotfiles: 'ignore', index: false, maxAge: '30d', immutable: true,
+      setHeaders: (res) => res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin'),
+    }));
+  }
+}
 
 app.use('/api/v1', apiLimiter, activityTrail, aiIndexSync, router);
 
 app.use(notFound);
 app.use(globalErrorHandler);
+

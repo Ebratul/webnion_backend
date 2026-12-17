@@ -1,5 +1,4 @@
-import { existsSync } from 'node:fs';
-import path from 'node:path';
+import { findMediaFile, localMediaPath } from '../../lib/mediaFiles.js';
 import type { Request, Response } from 'express';
 import type { Prisma } from '../../../generated/prisma/client.js';
 import { config } from '../../config/index.js';
@@ -294,11 +293,11 @@ export const makePicture = async (postId: string, index: number) => {
 };
 
 // Whether a picture's file is gone from this server's uploads folder. Links elsewhere (Cloudinary, Vercel Blob) are trusted,
-// and on Vercel there is no folder to look in.
+// Local references on Vercel cannot be served and are counted as missing.
 const fileMissing = (src: string | null | undefined) => {
   if (!src) return true;
-  if (!src.startsWith('/uploads/') || process.env.VERCEL) return false;
-  return !existsSync(path.join(config.uploadDir, path.basename(src)));
+  const local = localMediaPath(src);
+  return local ? Boolean(process.env.VERCEL) || !findMediaFile(config.mediaDirectories, local) : false;
 };
 
 // Every post whose cover is missing or whose pictures' files are gone, so the admin can have them made again
@@ -306,8 +305,11 @@ export const postsMissingPictures = async () => {
   const posts = await prisma.blogPost.findMany({ select: { id: true, title: true, status: true, cover: true, content: true }, orderBy: { createdAt: 'desc' } });
   return posts
     .map((post) => {
-      const blocks = ((post.content as { en?: ContentBlock[] } | null)?.en ?? []).filter((block): block is ContentBlock & { type: 'image' } => block.type === 'image');
-      const missing = (fileMissing(post.cover) ? 1 : 0) + blocks.filter((block) => fileMissing(block.src)).length;
+      const content = post.content as { en?: ContentBlock[]; bn?: ContentBlock[] } | null;
+      const blocks = [...(content?.en ?? []), ...(content?.bn ?? [])].filter((block): block is ContentBlock & { type: 'image' } => block.type === 'image');
+      const missingPaths = new Set(blocks.map((block) => block.src).filter(fileMissing));
+      if (fileMissing(post.cover)) missingPaths.add(post.cover ?? '');
+      const missing = missingPaths.size;
       return { id: post.id, title: (post.title as Localized | null)?.en ?? '', status: post.status, missing };
     })
     .filter((post) => post.missing > 0);
@@ -449,3 +451,4 @@ const translate = async (req: Request, res: Response) => {
 const replan = (req: Request) => replanPictures(req.params.id as string, actor(req));
 
 export const AiStudio = { outline: makeOutline, write, picture, translate, replan, missingPictures: postsMissingPictures };
+
