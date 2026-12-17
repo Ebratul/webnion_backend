@@ -227,7 +227,9 @@ with an absolute persistent `UPLOAD_DIR`. On production Node hosts a relative se
 `~/.webnion/uploads`, outside the release; surviving files from the old application folder are copied without overwriting.
 An absolute `UPLOAD_DIR` that still points inside the application folder (for example `<app>/public/uploads` on Hostinger's
 hPanel, which replaces that folder on every deploy) is treated the same way. The API logs `Uploads are saved in …` at
-startup, and **Media Health** shows the folder in red when the next deploy would delete it.
+startup, and **Media Health** shows the folder in red when the next deploy would delete it. All of this needs
+`NODE_ENV=production` on the server: without it the API keeps uploads in the application folder as on a developer's
+machine, and Media Health says so in red.
 Confirm that the hosting account keeps this directory across deployment. Allow large bodies in Nginx (`client_max_body_size 300m;`), and back it up together with
 the database, which only stores paths to the files:
 

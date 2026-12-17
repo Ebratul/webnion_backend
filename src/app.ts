@@ -31,6 +31,7 @@ if (!process.env.VERCEL) {
   const storage = storageReport(config.mediaDirectories);
   if (!config.isTest) console.log(`Uploads are saved in ${storage.directory}`);
   if (storage.insideApp && config.isProduction) console.warn('Uploads are saved inside the application folder; a host that replaces it on deploy deletes them. Set UPLOAD_DIR to a folder outside it.');
+  else if (storage.insideApp && !config.isTest) console.warn('NODE_ENV is not production, so uploads stay inside the application folder. On a server set NODE_ENV=production, or a deploy deletes them.');
   if (!storage.writable) console.warn(`Uploads cannot be written to ${storage.directory}`);
   for (const directory of [config.uploadDir, ...config.mediaDirectories.legacy]) {
     app.use(['/uploads', '/public/uploads'], express.static(directory, {

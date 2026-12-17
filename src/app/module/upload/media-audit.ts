@@ -74,8 +74,9 @@ export const mediaReferences = async (fields?: MediaField[]): Promise<MediaRecor
 export const auditMedia = async () => {
   const records = await mediaReferences();
   const missing = records.filter(({ path }) => Boolean(process.env.VERCEL) || !findMediaFile(config.mediaDirectories, path));
-  // Only a production server loses files with its application folder; on a developer's machine uploads/ inside it is normal
+  // `production` lets Media Health tell a developer's machine (uploads/ inside the app is normal) from a server started
+  // without NODE_ENV=production, which keeps uploads inside the application folder and loses them on the next deploy
   const report = process.env.VERCEL ? null : storageReport(config.mediaDirectories);
-  const storage = report && { ...report, insideApp: config.isProduction && report.insideApp };
+  const storage = report && { ...report, production: config.isProduction };
   return { checked: records.length, missing, canRestore: !process.env.VERCEL, storage };
 };

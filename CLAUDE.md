@@ -105,7 +105,8 @@ src/app/utils        catchAsync, sendResponse, content factories, validators
   In production (not Vercel) a relative `UPLOAD_DIR`, or an absolute one inside the application folder, becomes
   `~/.webnion/uploads` (`uploadDirectories` in `lib/mediaFiles.ts`): hosts such as Hostinger's hPanel replace the application
   folder on every deploy, which deleted every upload twice. The old folder is still served and copied over at startup.
-  `GET /uploads/health` (Media Health) returns the folder as `storage`, with `insideApp` when a deploy would delete it.
+  `GET /uploads/health` (Media Health) returns the folder as `storage`, with `insideApp` and `production`: a server
+  started without `NODE_ENV=production` keeps uploads inside the application folder, and Media Health shows that in red.
 
 ## Media storage
 
