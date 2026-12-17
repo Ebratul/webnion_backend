@@ -11,6 +11,10 @@ test('production media uses a home directory shared by consecutive releases; exp
   assert.equal(first.primary, second.primary);
   assert.deepEqual(first, { primary: '/home/site/.webnion/uploads', legacy: ['/deploy/one/uploads'] });
   assert.equal(uploadDirectories('/volume/website', true, false, '/deploy/one', '/home/site').primary, '/volume/website');
+  // An absolute folder inside the release is wiped with it, so it moves to the home folder and is kept as legacy
+  assert.deepEqual(uploadDirectories('/deploy/one/public/uploads', true, false, '/deploy/one', '/home/site'), { primary: '/home/site/.webnion/uploads', legacy: ['/deploy/one/public/uploads', '/deploy/one/uploads'] });
+  // The VPS layout keeps its folder beside the code
+  assert.equal(uploadDirectories('/var/www/webnion/uploads', true, false, '/var/www/webnion/backend', '/home/webnion').primary, '/var/www/webnion/uploads');
   assert.equal(uploadDirectories('uploads', false, false, '/dev', '/home/site').primary, '/dev/uploads');
   assert.equal(uploadDirectories('uploads', true, true, '/var/task', '/home/site').primary, '/var/task/uploads');
 });

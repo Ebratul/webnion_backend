@@ -102,6 +102,10 @@ src/app/utils        catchAsync, sendResponse, content factories, validators
 - Blog posts have an optional `category` `{ en, bn }` for the Insights page; AI Studio's write step takes `category` and reuses
   the Bangla name of a category already in use. The website calls the blog Insights, so AI index links are `/insights/<slug>`.
 - Uploaded files go to `UPLOAD_DIR` and are served at `/uploads`. The file type comes from its first bytes, never the name.
+  In production (not Vercel) a relative `UPLOAD_DIR`, or an absolute one inside the application folder, becomes
+  `~/.webnion/uploads` (`uploadDirectories` in `lib/mediaFiles.ts`): hosts such as Hostinger's hPanel replace the application
+  folder on every deploy, which deleted every upload twice. The old folder is still served and copied over at startup.
+  `GET /uploads/health` (Media Health) returns the folder as `storage`, with `insideApp` when a deploy would delete it.
 
 ## Media storage
 

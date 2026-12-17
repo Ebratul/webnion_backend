@@ -5,11 +5,18 @@ import path from 'node:path';
 
 export type UploadDirectories = { primary: string; legacy: string[] };
 
-// Managed Node hosts may replace the application directory on every build. Default production
-// uploads to the hosting user's persistent home, not the checked-out application.
+// Whether a folder is the application folder or inside it
+export const insideFolder = (folder: string, parent: string) => {
+  const relative = path.relative(path.resolve(parent), path.resolve(folder));
+  return relative === '' || (!relative.startsWith('..') && !path.isAbsolute(relative));
+};
+
+// Managed Node hosts (Hostinger's hPanel among them) replace the application directory on every build. Default production
+// uploads to the hosting user's persistent home, not the checked-out application. An absolute UPLOAD_DIR that still points
+// inside the application folder would be wiped the same way, so it is treated like a relative one.
 export const uploadDirectories = (configured: string, production: boolean, serverless: boolean, cwd = process.cwd(), home = homedir()): UploadDirectories => {
   const old = path.resolve(cwd, configured);
-  const primary = production && !serverless && !path.isAbsolute(configured)
+  const primary = production && !serverless && (!path.isAbsolute(configured) || insideFolder(old, cwd))
     ? path.resolve(home, '.webnion', 'uploads')
     : old;
   return { primary, legacy: production && !serverless
@@ -94,4 +101,12 @@ export const preserveLegacyUploads = (directories: UploadDirectories, warn = con
     }
   };
   for (const dir of directories.legacy) if (existsSync(dir)) visit(dir);
+};
+
+// Where new uploads are saved, and whether that folder outlives a deploy. Shown in Media Health and logged at startup,
+// so a host that wipes the application folder is noticed before files are lost.
+export const storageReport = (directories: UploadDirectories, cwd = process.cwd()) => {
+  let writable = true;
+  try { accessSync(directories.primary, constants.W_OK); } catch { writable = false; }
+  return { directory: directories.primary, insideApp: insideFolder(directories.primary, cwd), writable };
 };

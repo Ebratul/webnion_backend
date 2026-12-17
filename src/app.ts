@@ -1,7 +1,7 @@
 import cors from 'cors';
 import express from 'express';
 import helmet from 'helmet';
-import { preserveLegacyUploads } from './app/lib/mediaFiles.js';
+import { preserveLegacyUploads, storageReport } from './app/lib/mediaFiles.js';
 import { config } from './app/config/index.js';
 import { activityTrail } from './app/middleware/activityTrail.js';
 import { aiIndexSync } from './app/middleware/aiIndexSync.js';
@@ -28,6 +28,10 @@ app.get('/health', (_req, res) => {
 // Copy older release-local media before the host can remove the previous release.
 if (!process.env.VERCEL) {
   preserveLegacyUploads(config.mediaDirectories);
+  const storage = storageReport(config.mediaDirectories);
+  if (!config.isTest) console.log(`Uploads are saved in ${storage.directory}`);
+  if (storage.insideApp && config.isProduction) console.warn('Uploads are saved inside the application folder; a host that replaces it on deploy deletes them. Set UPLOAD_DIR to a folder outside it.');
+  if (!storage.writable) console.warn(`Uploads cannot be written to ${storage.directory}`);
   for (const directory of [config.uploadDir, ...config.mediaDirectories.legacy]) {
     app.use(['/uploads', '/public/uploads'], express.static(directory, {
       dotfiles: 'ignore', index: false, maxAge: '30d', immutable: true,

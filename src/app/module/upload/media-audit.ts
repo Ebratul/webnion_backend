@@ -1,5 +1,5 @@
 import { config } from '../../config/index.js';
-import { findMediaFile, localMediaPath } from '../../lib/mediaFiles.js';
+import { findMediaFile, localMediaPath, storageReport } from '../../lib/mediaFiles.js';
 import { prisma } from '../../lib/prisma.js';
 
 // All columns that may hold public media. Keep private integration and AI settings out of the scan.
@@ -74,5 +74,8 @@ export const mediaReferences = async (fields?: MediaField[]): Promise<MediaRecor
 export const auditMedia = async () => {
   const records = await mediaReferences();
   const missing = records.filter(({ path }) => Boolean(process.env.VERCEL) || !findMediaFile(config.mediaDirectories, path));
-  return { checked: records.length, missing, canRestore: !process.env.VERCEL };
+  // Only a production server loses files with its application folder; on a developer's machine uploads/ inside it is normal
+  const report = process.env.VERCEL ? null : storageReport(config.mediaDirectories);
+  const storage = report && { ...report, insideApp: config.isProduction && report.insideApp };
+  return { checked: records.length, missing, canRestore: !process.env.VERCEL, storage };
 };
